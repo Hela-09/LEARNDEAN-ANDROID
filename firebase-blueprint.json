@@ -1,0 +1,183 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Learner account profile, goals, statistics, and typography/theme preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the learner." },
+        "displayName": { "type": "string", "description": "Learner display name." },
+        "email": { "type": "string", "description": "Learner email address (optional)." },
+        "photoUrl": { "type": "string", "description": "Profile avatar URL (optional)." },
+        "schoolLevel": { "type": "string", "description": "Current school level (Primary 1 to SSS 3 or Exam Candidate)." },
+        "targetExam": { "type": "string", "description": "Primary target examination (JAMB, WAEC, NECO, School Curriculum)." },
+        "dailyGoalMinutes": { "type": "integer", "description": "Daily study goal in minutes (default 40)." },
+        "totalStudyMinutes": { "type": "integer", "description": "Total logged study minutes." },
+        "completedLessonsCount": { "type": "integer", "description": "Total completed AI Classroom lessons." },
+        "completedPracticesCount": { "type": "integer", "description": "Total submitted practice sessions." },
+        "themeMode": { "type": "string", "enum": ["SYSTEM", "LIGHT", "DARK"] },
+        "fontFamily": { "type": "string", "enum": ["ROBOTO", "INTER", "NUNITO_SANS"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "schoolLevel",
+        "targetExam",
+        "dailyGoalMinutes",
+        "totalStudyMinutes",
+        "completedLessonsCount",
+        "completedPracticesCount",
+        "themeMode",
+        "fontFamily",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Bookmark": {
+      "title": "Bookmark",
+      "description": "Saved syllabus topic, study material, or resource bookmark.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "subject": { "type": "string" },
+        "examOrLevel": { "type": "string" },
+        "topicId": { "type": "string" },
+        "subtopic": { "type": "string" },
+        "resourceType": { "type": "string", "enum": ["SYLLABUS", "TOPIC", "MATERIAL", "FLASHCARD"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "subject", "examOrLevel", "topicId", "resourceType", "createdAt", "updatedAt"]
+    },
+    "ClassroomSession": {
+      "title": "ClassroomSession",
+      "description": "AI Classroom teaching session with persistent chalkboard content and history.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "subject": { "type": "string" },
+        "topic": { "type": "string" },
+        "subtopic": { "type": "string" },
+        "examOrLevel": { "type": "string" },
+        "status": { "type": "string", "enum": ["IN_PROGRESS", "STOPPED", "COMPLETED"] },
+        "currentStage": { "type": "integer" },
+        "boardContent": { "type": "string" },
+        "summary": { "type": "string" },
+        "assignment": { "type": "string" },
+        "durationMinutes": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "subject", "topic", "subtopic", "examOrLevel", "status", "currentStage", "boardContent", "durationMinutes", "createdAt", "updatedAt"]
+    },
+    "PracticeResult": {
+      "title": "PracticeResult",
+      "description": "AI Practice and JAMB/WAEC/NECO practice session results.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "examType": { "type": "string", "enum": ["JAMB", "WAEC", "NECO", "SCHOOL"] },
+        "schoolLevel": { "type": "string" },
+        "subject": { "type": "string" },
+        "topic": { "type": "string" },
+        "difficulty": { "type": "string", "enum": ["EASY", "MEDIUM", "HARD"] },
+        "totalQuestions": { "type": "integer" },
+        "answeredCount": { "type": "integer" },
+        "correctCount": { "type": "integer" },
+        "durationSeconds": { "type": "integer" },
+        "status": { "type": "string", "enum": ["IN_PROGRESS", "SUBMITTED"] },
+        "summaryText": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "examType", "schoolLevel", "subject", "topic", "difficulty", "totalQuestions", "answeredCount", "correctCount", "durationSeconds", "status", "createdAt", "updatedAt"]
+    },
+    "Flashcard": {
+      "title": "Flashcard",
+      "description": "Active-recall flashcard owned by a learner.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "subject": { "type": "string" },
+        "topic": { "type": "string" },
+        "examOrLevel": { "type": "string" },
+        "question": { "type": "string" },
+        "answer": { "type": "string" },
+        "masteryLevel": { "type": "integer" },
+        "reviewCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "subject", "topic", "examOrLevel", "question", "answer", "masteryLevel", "reviewCount", "createdAt", "updatedAt"]
+    },
+    "UploadedNote": {
+      "title": "UploadedNote",
+      "description": "Uploaded study note metadata and extracted summary.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "fileName": { "type": "string" },
+        "mimeType": { "type": "string" },
+        "fileExtension": { "type": "string" },
+        "fileSizeBytes": { "type": "integer" },
+        "subject": { "type": "string" },
+        "examOrLevel": { "type": "string" },
+        "uploadStatus": { "type": "string", "enum": ["LOCAL_ONLY", "SYNCED", "FAILED"] },
+        "extractedSummary": { "type": "string" },
+        "storagePath": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "fileName", "mimeType", "fileExtension", "fileSizeBytes", "subject", "examOrLevel", "uploadStatus", "createdAt", "updatedAt"]
+    },
+    "StudyActivity": {
+      "title": "StudyActivity",
+      "description": "Recorded learning activity entry for timeline and statistics.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "activityType": { "type": "string", "enum": ["CLASSROOM", "PRACTICE", "FLASHCARDS", "SYLLABUS", "NOTES"] },
+        "title": { "type": "string" },
+        "subject": { "type": "string" },
+        "examOrLevel": { "type": "string" },
+        "minutesSpent": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "activityType", "title", "subject", "examOrLevel", "minutesSpent", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Learner profile, study goals, settings, and statistics."
+    },
+    "/users/{userId}/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/Bookmark" },
+      "description": "Saved syllabus topics and study resources."
+    },
+    "/users/{userId}/classroom_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/ClassroomSession" },
+      "description": "AI Classroom session history."
+    },
+    "/users/{userId}/practice_results/{resultId}": {
+      "schema": { "$ref": "#/entities/PracticeResult" },
+      "description": "AI Practice and timed exam results."
+    },
+    "/users/{userId}/flashcards/{cardId}": {
+      "schema": { "$ref": "#/entities/Flashcard" },
+      "description": "Saved flashcards and mastery progress."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/UploadedNote" },
+      "description": "Uploaded study notes metadata."
+    },
+    "/users/{userId}/study_activities/{activityId}": {
+      "schema": { "$ref": "#/entities/StudyActivity" },
+      "description": "Learner study history events."
+    }
+  }
+}

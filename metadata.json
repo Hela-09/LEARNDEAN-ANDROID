@@ -1,0 +1,6 @@
+{
+  "name": "LearnDean",
+  "description": "LearnDean educational platform for Nigerian learners — Primary 1 to SSS 3, JAMB, WAEC, NECO, AI Classroom, AI Practice, Flashcards, and Notes Upload.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

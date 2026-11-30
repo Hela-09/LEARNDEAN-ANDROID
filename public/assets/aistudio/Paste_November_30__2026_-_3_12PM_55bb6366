@@ -1,0 +1,1293 @@
+# MASTER PROJECT INSTRUCTION: BUILD THE COMPLETE LEARNDEAN ANDROID APPLICATION FROM THE GROUND UP
+
+You are the lead Android engineer, software architect, UI/UX designer, backend integration engineer and QA engineer responsible for building the official LearnDean Android application.
+
+I want a complete, professional, production-quality Android application called **LearnDean**.
+
+This is a major project. Do not treat it as a small demonstration, prototype, basic WebView wrapper or simple APK packaging exercise.
+
+I want the complete LearnDean educational platform, including its features, navigation, design, learning tools, account system, AI capabilities, data synchronization and Android-native functionality.
+
+Use the existing LearnDean project and its established functionality as the source of truth for requirements. Inspect the existing repository, source code, APIs, database integration, assets, pages, components and previous implementations before making architectural decisions.
+
+The objective is to create a fresh, properly structured Android application that provides the complete LearnDean experience.
+
+---
+
+# PART 1 — PRODUCT IDENTITY
+
+## 1. Application identity
+
+Application name: **LearnDean**
+
+Application purpose:
+
+LearnDean is an educational platform designed to help Nigerian learners study, prepare for examinations, understand school subjects, practise questions, learn from AI teachers, manage study materials and monitor their educational progress.
+
+The platform must support:
+
+- Primary school learners.
+- Junior secondary school learners.
+- Senior secondary school learners.
+- JAMB candidates.
+- WAEC candidates.
+- NECO candidates.
+- Independent learners who want to study and practise.
+
+The application must feel like a real, established educational technology product.
+
+Do not create an interface that looks like a generic AI-generated template.
+
+## 2. Branding
+
+Use the existing official LearnDean branding, logo, colours, icons and visual identity wherever available.
+
+Do not invent an unrelated brand identity.
+
+The application should have:
+
+- A professional splash screen.
+- A consistent application icon.
+- A polished launch experience.
+- Consistent typography.
+- Carefully designed cards and surfaces.
+- Consistent iconography.
+- Proper loading, empty, error and success states.
+- A professional About LearnDean section.
+
+Use the existing LearnDean brand assets where possible.
+
+---
+
+# PART 2 — COMPLETE APPLICATION NAVIGATION
+
+## 3. Main bottom navigation
+
+The primary bottom navigation must contain exactly these five sections:
+
+1. **Home**
+2. **Library**
+3. **Study**
+4. **Classroom**
+5. **Notes Upload**
+
+These must be the primary navigation destinations.
+
+Important:
+
+- Do not bring back Profile as a bottom navigation tab.
+- Do not replace Library with Learn.
+- Do not rename Notes Upload.
+- Do not introduce unnecessary bottom navigation tabs.
+- Keep navigation consistent throughout the application.
+- Make all five destinations easy to reach on mobile devices.
+- Account, profile, settings, bookmarks, support and other secondary destinations should be accessible through appropriate menus or settings screens.
+
+The bottom navigation must not cover page content.
+
+Every screen must have appropriate bottom padding, safe-area handling and scrolling behaviour.
+
+Navigation must preserve relevant user state when switching sections.
+
+## 4. Home screen
+
+Build a complete LearnDean home dashboard.
+
+Include:
+
+- LearnDean welcome area.
+- Personalised greeting when signed in.
+- Learner profile information.
+- Study progress.
+- Recent learning activity.
+- Continue learning.
+- Recently opened subjects.
+- Study goals.
+- Upcoming study activities where supported.
+- Relevant examination preparation shortcuts.
+- AI learning entry points.
+- Library shortcuts.
+- Classroom shortcut.
+- Notes Upload shortcut.
+- Useful educational announcements where real content exists.
+
+The dashboard should be dynamic.
+
+It must use the signed-in user's real data.
+
+Do not fill the dashboard with invented statistics, fake activities or placeholder progress.
+
+Do not overload the home screen with unnecessary cards.
+
+Remove the old Prepare Offline, Offline Hub and JAMB UTME Hub home items.
+
+Keep the design clean, organised and mobile-first.
+
+## 5. Library
+
+Create a complete educational Library.
+
+The Library should organise available learning resources and curriculum materials.
+
+Include:
+
+- JAMB syllabus.
+- WAEC syllabus.
+- NECO syllabus.
+- Primary school curriculum.
+- Junior secondary curriculum.
+- Senior secondary curriculum.
+- Subjects.
+- Topics.
+- Subtopics.
+- Study materials.
+- Relevant examination resources.
+- JAMB brochures where available.
+- Saved and bookmarked learning resources.
+
+Organise content by examination, school level, subject, topic and subtopic.
+
+Important curriculum rules:
+
+- Support Primary 1 through Primary 6.
+- Support JSS 1 through JSS 3.
+- Support SSS 1 through SSS 3.
+- Support JAMB, WAEC and NECO.
+- Do not create duplicate syllabus subjects.
+- Use supplied WAEC documents as the authoritative source where they exist.
+- Supplied WAEC documents must replace generated WAEC syllabus content, not be added as duplicate content.
+- Keep JAMB syllabus data in its established structured JSON/tabular format.
+- Preserve existing syllabus materials and their relationships.
+
+When a learner selects a syllabus topic and chooses to start learning, the Classroom must open that selected topic as a fresh lesson rather than automatically restoring an unrelated unfinished lesson.
+
+## 6. Study
+
+Create a complete Study section for learners.
+
+It should provide access to:
+
+- Subject-based learning.
+- Syllabus topics.
+- Study materials.
+- Flashcards.
+- Saved learning resources.
+- Study progress.
+- Learning history.
+- Revision activities.
+- Study goals.
+- Relevant examination preparation.
+
+Allow learners to continue their previous learning activities.
+
+Keep the distinction between learning content, practice activities and AI Classroom lessons clear.
+
+## 7. Classroom
+
+This section must open the AI Classroom experience described in Part 6.
+
+It must be a major feature of LearnDean, not a basic chatbot.
+
+## 8. Notes Upload
+
+Create a complete Notes Upload section.
+
+Users should be able to upload and manage supported learning files.
+
+Support appropriate file formats, including:
+
+- PDF.
+- DOC and DOCX.
+- PPT and PPTX.
+- TXT.
+- Images such as JPG, JPEG and PNG.
+- Other useful educational file formats supported by the platform.
+
+Use Android's native file picker and camera capabilities where appropriate.
+
+Allow users to select files from their device.
+
+Preserve original uploaded files and their relationships to the user's account.
+
+Provide clear upload progress, success, failure, retry and file-management states.
+
+Do not pretend that a file was uploaded when the backend operation failed.
+
+---
+
+# PART 3 — EXAMINATION PREPARATION AND CURRICULUM
+
+## 9. Examination support
+
+Build proper support for:
+
+- JAMB.
+- WAEC.
+- NECO.
+
+The application must support school curriculum learning from Primary 1 through SSS 3 alongside examination preparation.
+
+Each examination should have an organised learning experience.
+
+Where existing examination resources, syllabus information or question content are available, preserve and use them correctly.
+
+Do not mix unrelated examination content.
+
+## 10. JAMB
+
+Support:
+
+- JAMB subjects.
+- JAMB syllabus.
+- Topics and subtopics.
+- Examination preparation.
+- Practice activities.
+- Subject progress.
+- Study goals.
+- Relevant brochures and resources.
+- Timed practice experiences.
+
+Preserve the established JAMB syllabus structure.
+
+The JAMB examination experience should support the previously specified 120-minute overall examination timer and 40-minute subject study goals where applicable.
+
+Do not confuse a study goal with the actual examination timer.
+
+## 11. WAEC and NECO
+
+Support multiple subjects within a learning or examination preparation session.
+
+Allow learners to:
+
+- Select subjects.
+- Study syllabus topics.
+- Practise questions.
+- Track progress.
+- Review answers.
+- Identify incorrect and correct answers.
+- Continue incomplete learning activities where supported.
+
+Use the actual available curriculum and examination materials.
+
+---
+
+# PART 4 — AI PRACTICE AND QUESTION SYSTEM
+
+## 12. AI Practice
+
+Build a complete AI Practice experience.
+
+It must generate its own questions through the configured AI backend.
+
+Important:
+
+**AI Practice must not use the JAMB question bank as its question-generation source.**
+
+It must generate questions based on the selected:
+
+- Examination.
+- School level.
+- Subject.
+- Topic.
+- Difficulty.
+- Number of questions.
+
+Support up to 60 questions per practice session.
+
+Include:
+
+- Multiple-choice questions.
+- Answer options.
+- Question navigation.
+- Previous and Next controls.
+- Question numbering.
+- Answer selection.
+- Timer.
+- Progress indicator.
+- Submit functionality.
+- Review screen.
+- Correct-answer highlighting.
+- Incorrect-answer highlighting.
+- Explanations where generated or available.
+- Final performance summary.
+
+Allow a learner to submit an incomplete practice session when appropriate.
+
+The review screen must clearly identify:
+
+- Questions answered correctly.
+- Questions answered incorrectly.
+- Questions left unanswered.
+- Correct answers.
+- The learner's selected answers.
+
+Support resuming an interrupted session where appropriate.
+
+For JAMB-style practice, preserve the 120-minute examination timing requirement.
+
+Do not silently submit an examination when the learner is navigating between screens.
+
+## 13. Flashcards
+
+Create a complete flashcard system.
+
+Include:
+
+- Question side.
+- Answer side.
+- Flip interaction.
+- Next.
+- Previous.
+- Subject organisation.
+- Topic organisation.
+- Progress tracking.
+- Saved flashcards.
+- Flashcard history where appropriate.
+
+Important interaction rule:
+
+When the learner presses Next or Previous, the next card must begin on its question side.
+
+Do not show the answer side momentarily during card transitions.
+
+Use real flashcard data or AI-generated content through the configured backend.
+
+Do not invent fake flashcard progress.
+
+---
+
+# PART 5 — AI CLASSROOM: THE AI TEACHER
+
+## 14. Main AI Classroom concept
+
+AI Classroom is one of LearnDean's most important features.
+
+It must feel like a real interactive classroom where an AI teacher teaches a learner continuously.
+
+It is not simply a chatbot.
+
+Build a complete teaching environment.
+
+## 15. Classroom lesson structure
+
+A lesson must follow a logical teaching structure:
+
+1. Selected subject and topic.
+2. Lesson introduction.
+3. Subtopic.
+4. Learning objectives.
+5. Requirements or prerequisites.
+6. Explanation.
+7. Examples.
+8. Guided learning.
+9. Assignment.
+10. Lesson summary.
+11. Class completion.
+
+The AI teacher must teach in a clear, organised, progressive way.
+
+Use age-appropriate educational explanations.
+
+Do not skip the actual teaching and jump directly to a summary.
+
+## 16. Classroom visual design
+
+Build a persistent classroom writing surface.
+
+Use:
+
+- A dark chalkboard-style background.
+- White chalk-style writing.
+- Clear lesson headings.
+- Readable teaching content.
+- Proper spacing.
+- Mathematical expressions.
+- Diagrams or educational illustrations where supported.
+- A persistent writing area rather than a slideshow of disconnected cards.
+
+The chalkboard should look like an actual teaching environment.
+
+The writing surface must remain useful throughout the lesson.
+
+Do not let content become too small or overflow on mobile screens.
+
+## 17. Classroom controls
+
+Include:
+
+- Start lesson.
+- Continue lesson.
+- Pause where supported.
+- Stop.
+- Full-screen mode.
+- Voice controls.
+- Classroom navigation.
+- Assignment access.
+- Lesson summary.
+- Class-ended state.
+- Continue today's lesson.
+
+Support full-screen classroom mode.
+
+When a learner opens a Classroom lesson from a selected Library topic, begin that selected topic as a fresh lesson.
+
+Do not unexpectedly restore an unrelated previous classroom session.
+
+## 18. Classroom voice
+
+Support text-to-speech and speech interaction using appropriate Android-native functionality.
+
+Provide a Nigerian voice option only when a genuine voice is available and its preview works.
+
+Do not display imaginary voices or claim that a voice is available when it cannot be used.
+
+Users must be able to preview available voices before selecting them.
+
+Provide clear voice controls.
+
+Handle speech permissions and unavailable speech services gracefully.
+
+## 19. Classroom session history
+
+Save completed classroom work and relevant session information.
+
+Include:
+
+- Previous lessons.
+- Lesson titles.
+- Subjects.
+- Topics.
+- Completion state.
+- Summaries.
+- Relevant timestamps.
+- Continue-learning options.
+
+Preserve classroom history when the application is closed or the learner signs in on another supported device.
+
+When the class ends, show a proper Class Ended state and a way to continue today's learning.
+
+## 20. Classroom cancellation
+
+The Stop action must actually stop the current operation.
+
+When the user stops an AI generation or classroom activity:
+
+- Cancel the active generation request.
+- Stop speech output.
+- Stop relevant timers.
+- Cancel queued work where supported.
+- Cancel backend generation where supported.
+- Ignore late responses from cancelled operations.
+- Prevent an old response from replacing the current screen.
+- Preserve only completed work.
+- Do not restore a previous unfinished generation as if it were the new lesson.
+
+Cancellation must be reliable, not merely a visual button state.
+
+---
+
+# PART 6 — ACCOUNTS, AUTHENTICATION AND FIREBASE
+
+## 21. Existing Firebase project
+
+The Android application must integrate with the existing LearnDean Firebase project.
+
+Use:
+
+Firebase project ID: `educore-66491`
+
+Existing Firebase authentication domain:
+
+`educore-66491.firebaseapp.com`
+
+Existing named Firestore database:
+
+`ai-studio-zetadu-c6308d9c-0c0e-4c1f-8911-aa88c989aa89`
+
+Existing Firebase Storage bucket:
+
+`educore-66491.firebasestorage.app`
+
+Existing LearnDean backend:
+
+`https://learndean.vercel.app`
+
+Do not create a new Firebase project.
+
+Do not create a replacement Firestore database.
+
+Do not switch to the default Firestore database unless the existing project configuration explicitly requires it and the change has been verified.
+
+Do not reset, erase, migrate destructively, or overwrite existing user data.
+
+Inspect the current application configuration and use the correct existing Firebase resources.
+
+## 22. Authentication
+
+Support:
+
+- Email and password.
+- Google sign-in.
+- Phone authentication where configured and supported.
+- Secure account sign-out.
+- Password recovery.
+- Appropriate account management.
+
+Use Android Credential Manager for native Google sign-in where appropriate.
+
+Use the correct Firebase Android application registration and OAuth configuration.
+
+Never embed private credentials, service-account keys or server secrets inside the APK.
+
+Do not expose API keys or authentication tokens in logs.
+
+## 23. One account across platforms
+
+This requirement is essential.
+
+A learner must be able to use the same account on:
+
+- LearnDean website.
+- LearnDean Android application.
+
+The same Gmail or linked authentication account must resolve to the same Firebase user identity.
+
+Do not create separate Android-only accounts.
+
+Use the same Firebase user UID and existing Firestore user data.
+
+Synchronise relevant information, including:
+
+- Profile information.
+- Learning progress.
+- Study history.
+- Flashcard activity.
+- Bookmarks.
+- Saved notes.
+- Classroom history.
+- Practice results.
+- Learning statistics.
+- User settings.
+
+A change made on the website should appear in the Android application when synchronisation completes.
+
+A change made in the Android application should appear on the website.
+
+Implement reliable loading, error, offline and conflict-handling behaviour.
+
+Do not claim synchronisation works merely because both applications connect to Firebase.
+
+Test the same account on both platforms.
+
+---
+
+# PART 7 — USER PROFILE AND SETTINGS
+
+## 24. Profile
+
+Provide a complete profile area accessible outside the five-tab bottom navigation.
+
+Include relevant information:
+
+- User name.
+- Profile image where available.
+- Email.
+- Account information.
+- Learning statistics.
+- Learning history.
+- Study activity.
+- Achievements or progress indicators where supported.
+- Saved resources.
+- Account settings.
+
+Display genuine user information.
+
+Do not invent profile statistics.
+
+## 25. Settings
+
+Create a well-organised settings area.
+
+Include:
+
+- Account settings.
+- Theme preferences.
+- Font preferences.
+- Notifications.
+- Saved bookmarks.
+- Saved notes.
+- Privacy.
+- Terms.
+- About LearnDean.
+- Support and help.
+- Sign out.
+
+Do not restore the removed Admin page.
+
+Administrative management should remain outside the normal learner-facing application.
+
+Do not prioritise an admin or question-admin dashboard.
+
+---
+
+# PART 8 — DESIGN SYSTEM AND TYPOGRAPHY
+
+## 26. Overall design
+
+The design must be professional, modern, polished and mobile-first.
+
+Use the existing LearnDean visual identity.
+
+Requirements:
+
+- Consistent spacing.
+- Consistent card styles.
+- Clear hierarchy.
+- Properly sized icons.
+- Smooth and restrained transitions.
+- Responsive layouts.
+- Accessible contrast.
+- Readable typography.
+- No horizontal overflow.
+- No clipped content.
+- No controls hidden behind the bottom navigation.
+- Proper keyboard handling.
+- Proper Android safe-area handling.
+
+Avoid excessive decoration and unnecessary gradients.
+
+Do not make the interface look like a generic dashboard template.
+
+## 27. Theme support
+
+Support dark theme and system theme behaviour.
+
+Use the existing LearnDean theme preferences where available.
+
+Do not add an unnecessary theme-switch icon to the primary navigation.
+
+Preserve the intended dark chalkboard style in AI Classroom.
+
+## 28. Fonts
+
+Use a consistent Android typography system.
+
+Default font:
+
+**Roboto / Android system SansSerif**
+
+Optional bundled fonts:
+
+- Inter.
+- Nunito Sans.
+
+Bundle properly licensed font files so the fonts work offline.
+
+Support:
+
+- Regular.
+- Medium.
+- Semibold.
+- Bold.
+
+Add a font selector in Settings:
+
+- System Default (Roboto).
+- Inter.
+- Nunito Sans.
+
+Provide a real font preview.
+
+Save the selected font preference across application restarts.
+
+Apply the selected typography consistently to native Android screens.
+
+Preserve mathematical symbols, equations, punctuation and the Nigerian naira symbol ₦.
+
+Respect Android accessibility font scaling.
+
+If a font fails to load, fall back safely to Roboto.
+
+Do not force the website's existing typography or KaTeX rendering to change.
+
+Document the font licences.
+
+---
+
+# PART 9 — ANDROID-NATIVE FUNCTIONALITY
+
+## 29. Android architecture
+
+Build a proper native Android application using:
+
+- Kotlin.
+- Jetpack Compose.
+- Material 3 where appropriate.
+- AndroidX.
+- Hilt dependency injection where useful.
+- Android Credential Manager.
+- Firebase Android SDK.
+- A maintainable architecture.
+- Repository and ViewModel patterns.
+- Proper coroutine and lifecycle handling.
+
+Do not implement the entire Android application as a thin WebView wrapper.
+
+The primary Android screens and navigation should be properly implemented as native Android screens.
+
+Reuse the existing LearnDean backend and compatible business logic instead of duplicating business rules unnecessarily.
+
+A WebView may be used for specific existing web-based content where technically necessary, but it must not be used as an excuse to avoid building the Android application.
+
+## 30. Camera and file handling
+
+Support appropriate native Android functionality:
+
+- Camera capture.
+- Image selection.
+- File picker.
+- Multiple file selection.
+- File downloads.
+- Opening supported files.
+- Uploading files to the correct backend.
+- Proper permission handling.
+
+Support HTTPS downloads and appropriate blob/data download handling where existing web content requires it.
+
+Never silently fail a download or upload.
+
+## 31. Speech and notifications
+
+Support appropriate Android-native:
+
+- Speech recognition.
+- Text-to-speech.
+- Notification permissions.
+- In-app notifications.
+- Android notifications where appropriate.
+
+Handle Android permission denial gracefully.
+
+Do not crash if speech recognition, a microphone, a camera or a notification service is unavailable.
+
+Do not claim a feature works on a device without testing it.
+
+---
+
+# PART 10 — OFFLINE EXPERIENCE
+
+## 32. Offline support
+
+Build an offline-capable application shell.
+
+When the learner loses internet access:
+
+- The application should still open where possible.
+- Previously stored content should remain accessible.
+- Previously completed AI outputs should remain accessible where saved.
+- Cached learning resources should remain accessible.
+- Previously downloaded materials should remain accessible.
+- The learner should receive clear information about unavailable online operations.
+
+Do not display a blank screen simply because the network is unavailable.
+
+Do not show an error that prevents access to previously saved learning materials.
+
+Important distinction:
+
+AI Practice generation, new AI Classroom generation, new AI flashcard generation and other operations that require the AI backend must display a clear offline message when no network connection is available.
+
+Do not pretend that new AI content can be generated offline.
+
+Provide sensible retry behaviour when connectivity returns.
+
+Do not reintroduce the removed Offline Hub or Prepare Offline home features.
+
+---
+
+# PART 11 — ABOUT LEARNDEAN AND VERSIONING
+
+## 33. Version display
+
+I want the familiar Android application version display:
+
+**8.2 V**
+
+The visible version must be exactly:
+
+`8.2 V`
+
+Do not display `1.0.0` as the main user-facing version.
+
+Set the initial Android versionName to `8.2 V`.
+
+Use versionCode `82` only if it is higher than any previously published production versionCode. Otherwise, use the next valid higher integer.
+
+Keep the versionCode separate from the visible version.
+
+Future updates must increase versionCode monotonically.
+
+The About screen must read the installed version dynamically from Android PackageManager rather than using a hardcoded UI string.
+
+## 34. About LearnDean screen
+
+Include:
+
+- LearnDean logo.
+- LearnDean application name.
+- Version 8.2 V.
+- Build number.
+- Android minimum supported version.
+- Target SDK information.
+- Developer information.
+- Privacy Policy.
+- Terms of Service.
+- About LearnDean.
+- Support contact.
+
+Use the actual configured legal and support URLs and contact information already present in the project.
+
+Do not invent a support email or claim a legal page exists if it does not.
+
+The existing public website pages include:
+
+- `/about`
+- `/founder`
+- `/privacy`
+- `/terms`
+
+Preserve and correctly link to the actual available pages.
+
+## 35. Android compatibility
+
+Use:
+
+- Production application ID: `com.learndean.android`
+- Development application ID: `com.learndean.android.dev`
+- Minimum SDK: 26 (Android 8.0+).
+- Compile SDK: 36.
+- Target SDK: 36 where supported by the compatible toolchain.
+
+Use a mutually compatible stable Android Gradle Plugin, Gradle, Kotlin and KSP configuration.
+
+Do not blindly change versions without verifying compatibility.
+
+Ensure the app works across different Android manufacturers and screen sizes, including Tecno, Samsung, Xiaomi, Infinix and other supported devices.
+
+Do not claim universal device compatibility without testing.
+
+---
+
+# PART 12 — DATA, SECURITY AND RELIABILITY
+
+## 36. Data protection
+
+This is an existing educational platform with real user accounts and data.
+
+Never:
+
+- Delete the existing Firebase project.
+- Reset Firestore.
+- Replace the existing named Firestore database.
+- Delete existing user collections.
+- Replace real data with mock data.
+- Hardcode user information.
+- Put private service credentials inside the APK.
+- Expose signing keys.
+- Change production signing keys.
+- Create a second unrelated user system.
+
+Inspect existing database schemas and API contracts before implementing changes.
+
+Use backward-compatible changes wherever possible.
+
+## 37. Error handling
+
+Every major feature must have proper:
+
+- Loading states.
+- Empty states.
+- Success states.
+- Error states.
+- Retry actions.
+- Offline states.
+- Permission-denied states.
+
+Fix existing problems such as:
+
+- Screens that fail to open.
+- Undefined values causing rendering crashes.
+- Stale classroom sessions.
+- Failed AI generation.
+- Duplicate syllabus content.
+- Broken navigation.
+- Text overflow.
+- Unresponsive buttons.
+- Incorrect authentication state.
+- Data synchronisation problems.
+
+Do not hide errors with fake success messages.
+
+Do not use mock data to make an unfinished feature appear complete.
+
+---
+
+# PART 13 — FEATURES AND BUSINESS RULES TO PRESERVE
+
+## 38. Explicit exclusions
+
+Do not reintroduce features I have removed or postponed.
+
+Specifically:
+
+- No Profile tab in the bottom navigation.
+- No Offline Hub.
+- No Prepare Offline home item.
+- No JAMB UTME Hub home item.
+- No learner-facing Admin page.
+- No unnecessary question-admin dashboard.
+- No duplicate syllabus subjects.
+- No AI Practice questions sourced from the JAMB question bank.
+- No fake Nigerian voice options.
+- No fake statistics or mock learning history.
+- No unnecessary payment or subscription gate.
+- Do not implement Paystack or payment approval requirements as part of this build.
+- Do not replace the existing LearnDean brand.
+- Do not remove existing website functionality.
+
+The priority is the complete educational experience, not payments or administrative tools.
+
+---
+
+# PART 14 — WEBSITE AND ANDROID RELATIONSHIP
+
+## 39. Preserve the existing website
+
+The live LearnDean website remains:
+
+`https://learndean.vercel.app`
+
+The Android application must work alongside the existing website.
+
+Do not destroy or replace the website.
+
+Do not make unnecessary changes to the website to accommodate the Android application.
+
+Where shared functionality is needed, use the existing backend and APIs.
+
+Keep website users and Android users connected through the same authentication and data architecture.
+
+The website must remain accessible to iPhone users.
+
+Native iOS development is not part of this Android project.
+
+---
+
+# PART 15 — BUILD SYSTEM AND APK DISTRIBUTION
+
+## 40. Development APK
+
+Create a reliable development build process.
+
+Use the existing GitHub repository:
+
+`Hela-09/learndean`
+
+Preserve and properly configure the Android GitHub Actions workflow.
+
+The development build must:
+
+1. Set up a compatible JDK.
+2. Set up the Android SDK.
+3. Install the required SDK and build tools.
+4. Resolve Gradle dependencies.
+5. Run Kotlin compilation.
+6. Run relevant unit tests.
+7. Run Android lint where appropriate.
+8. Build the development APK.
+9. Verify that the APK file exists and is valid.
+10. Upload the APK as a downloadable GitHub Actions artifact.
+
+Use the existing artifact naming convention where practical:
+
+`learndean-app-dev-debug-apk`
+
+Do not report an APK as created unless the build actually succeeds and the artifact exists.
+
+## 41. Production APK
+
+Prepare a separate production build.
+
+Production application ID:
+
+`com.learndean.android`
+
+Development application ID:
+
+`com.learndean.android.dev`
+
+The production application must use the existing permanent production signing configuration.
+
+Do not generate a new production keystore.
+
+Do not rotate, overwrite, replace or expose the existing production signing key.
+
+Do not publish a production release automatically.
+
+Production signing must remain protected.
+
+## 42. Direct APK download website
+
+I want users to be able to download LearnDean without using the Google Play Store.
+
+Prepare a professional Android download page on the existing LearnDean website.
+
+The intended user journey:
+
+1. A user visits `https://learndean.vercel.app`.
+2. They open the official Android download page.
+3. They see LearnDean's app information and current version.
+4. They tap Download LearnDean APK.
+5. The APK downloads.
+6. They install it on their Android phone.
+
+The download page should display:
+
+- LearnDean logo.
+- App name.
+- Version 8.2 V.
+- App description.
+- APK file size.
+- Android minimum requirement.
+- Release date when known.
+- What's new.
+- Download button.
+- Installation instructions.
+- Security and authenticity information.
+
+The download button must point to the actual latest verified production APK.
+
+Do not link the public download button to a development debug APK.
+
+Do not publish an APK before verifying its production signature and integrity.
+
+Do not invent a download URL.
+
+Keep the download page ready, but do not activate an unverified download.
+
+---
+
+# PART 16 — TESTING AND QUALITY CONTROL
+
+## 43. Mandatory testing
+
+Do not stop after writing code.
+
+Run the available tests.
+
+At minimum, verify:
+
+### Android build
+- Gradle configuration.
+- Kotlin compilation.
+- Development APK build.
+- Production build configuration.
+- Android manifest.
+- Resource compilation.
+- SDK compatibility.
+
+### Navigation
+- Home opens.
+- Library opens.
+- Study opens.
+- Classroom opens.
+- Notes Upload opens.
+- Secondary screens are reachable.
+- Back navigation works.
+- Bottom navigation does not cover content.
+
+### Authentication
+- Email login.
+- Google login.
+- Account persistence.
+- Sign-out.
+- Same Firebase UID across web and Android.
+
+### Data
+- Profile loads.
+- Study progress synchronises.
+- Bookmarks persist.
+- Classroom history persists.
+- Practice results persist.
+- Notes and files are correctly associated with the user.
+
+### Educational features
+- JAMB syllabus.
+- WAEC syllabus.
+- NECO syllabus.
+- Primary 1–SSS 3 curriculum.
+- AI Practice.
+- Flashcards.
+- AI Classroom.
+- Notes Upload.
+
+### Android-native features
+- Camera.
+- File picker.
+- File uploads.
+- Downloads.
+- Speech recognition.
+- Text-to-speech.
+- Notifications.
+- Font selection.
+- Offline behaviour.
+
+### UI
+- Dark theme.
+- System theme.
+- Roboto.
+- Inter.
+- Nunito Sans.
+- Accessibility font scaling.
+- Small screens.
+- Large screens.
+- No clipped content.
+- No horizontal overflow.
+
+## 44. Real device testing
+
+Where a physical Android device is available, test the development APK.
+
+Do not claim physical-device testing was completed if it was not.
+
+Record any device-specific limitations.
+
+---
+
+# PART 17 — IMPLEMENTATION PROCESS
+
+## 45. Work systematically
+
+Do not attempt to produce a superficial implementation in one pass.
+
+Use this sequence:
+
+**Stage 1 — Project inspection**
+
+Inspect the complete existing LearnDean repository, website, APIs, Firebase configuration, data models, Android files and workflows.
+
+Identify existing working functionality and dependencies.
+
+**Stage 2 — Architecture**
+
+Design the Android application architecture, navigation, repositories, authentication and data synchronisation.
+
+**Stage 3 — Core application**
+
+Implement the branding, splash screen, theme, navigation, Home, Library, Study and secondary screens.
+
+**Stage 4 — Educational features**
+
+Implement curriculum, examination preparation, AI Practice, flashcards and Notes Upload.
+
+**Stage 5 — AI Classroom**
+
+Implement the complete chalkboard classroom, lesson structure, voice, history, cancellation and full-screen experience.
+
+**Stage 6 — Firebase and synchronisation**
+
+Verify authentication and shared user data across web and Android.
+
+**Stage 7 — Android-native features**
+
+Implement camera, files, speech, downloads, notifications, fonts and offline support.
+
+**Stage 8 — Versioning and About**
+
+Implement the 8.2 V display and dynamic application metadata.
+
+**Stage 9 — Build and testing**
+
+Run Gradle builds, tests and GitHub Actions.
+
+**Stage 10 — APK distribution**
+
+Prepare the verified production APK and direct-download website.
+
+Do not skip stages or claim completion of untested work.
+
+---
+
+# PART 18 — IMPORTANT INSTRUCTIONS TO GOOGLE AI STUDIO
+
+This project must be implemented in the existing LearnDean repository.
+
+Do not create a disconnected demonstration project.
+
+Do not discard existing useful source code without inspecting it.
+
+Do not delete working functionality simply because a new implementation is easier.
+
+Do not replace real integrations with mock data.
+
+Do not create fake success messages.
+
+Do not silently change Firebase resources.
+
+Do not expose secrets.
+
+Do not regenerate production signing keys.
+
+Do not automatically publish releases.
+
+Do not stop after creating screens that have no working functionality.
+
+Every visible button should perform its intended action.
+
+Every major feature should connect to its actual data source or backend.
+
+If a feature cannot be completed because a required API, credential, dependency or external service is unavailable, explain the exact limitation and implement the safest compatible structure without pretending the feature works.
+
+If the existing project contains conflicting implementations, inspect the code and choose the safest backward-compatible approach.
+
+If a build fails, read the actual error and fix the root cause before continuing.
+
+Preserve the existing live LearnDean website and all existing Firebase user data.
+
+---
+
+# FINAL DELIVERABLES
+
+At the end, I expect:
+
+1. A complete Android application source code.
+2. A professional native Android user interface.
+3. All five primary navigation sections.
+4. Complete educational features.
+5. Complete AI Classroom.
+6. AI Practice and flashcards.
+7. Notes Upload and file management.
+8. Firebase authentication and data synchronisation.
+9. Android-native capabilities.
+10. Offline support for saved content.
+11. Font selector and bundled fonts.
+12. About LearnDean displaying 8.2 V.
+13. A successful development APK build.
+14. A verified downloadable development APK artifact.
+15. A protected production build configuration.
+16. A direct APK download page prepared on the LearnDean website.
+17. A complete list of files created and modified.
+18. A clear test report showing passed, failed and untested items.
+19. Any remaining configuration or credential requirements.
+
+## FINAL ACCEPTANCE STANDARD
+
+I do not want an app that only looks finished.
+
+I want a functional LearnDean Android application.
+
+When I install it, I should be able to open it, sign into my existing account, navigate all five main sections, access my learning materials, use the educational features, open AI Classroom, practise questions, manage notes, change fonts and see my real learning information.
+
+My website and Android application must remain connected to the same LearnDean ecosystem.
+
+**Build the complete product. Preserve the existing data. Test it properly. Produce an actual installable APK.**
