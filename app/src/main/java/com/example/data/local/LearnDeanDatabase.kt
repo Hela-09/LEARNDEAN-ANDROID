@@ -27,6 +27,9 @@ interface LearnDeanDao {
     @Query("DELETE FROM cached_notes WHERE id = :noteId AND userId = :userId")
     suspend fun deleteNote(userId: String, noteId: String)
 
+    @Query("UPDATE cached_notes SET fileName = :newName, updatedAtMillis = :updatedAt WHERE id = :noteId AND userId = :userId")
+    suspend fun renameNote(userId: String, noteId: String, newName: String, updatedAt: Long)
+
     @Query("SELECT * FROM cached_practice_sessions WHERE userId = :userId AND status = 'IN_PROGRESS' ORDER BY updatedAtMillis DESC LIMIT 1")
     fun observeInterruptedPractice(userId: String): Flow<CachedPracticeSessionEntity?>
 
@@ -36,11 +39,26 @@ interface LearnDeanDao {
     @Query("DELETE FROM cached_practice_sessions WHERE id = :sessionId AND userId = :userId")
     suspend fun deletePracticeSession(userId: String, sessionId: String)
 
+    @Query("SELECT * FROM cached_notes WHERE userId = :userId ORDER BY updatedAtMillis DESC")
+    suspend fun getNotesOnce(userId: String): List<CachedNoteEntity>
+
     @Query("SELECT * FROM cached_flashcards WHERE userId = :userId ORDER BY updatedAtMillis DESC")
     fun observeFlashcards(userId: String): Flow<List<CachedFlashcardEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertFlashcards(entities: List<CachedFlashcardEntity>)
+
+    @Query("DELETE FROM cached_lessons WHERE userId = :userId")
+    suspend fun clearUserLessons(userId: String)
+
+    @Query("DELETE FROM cached_notes WHERE userId = :userId")
+    suspend fun clearUserNotes(userId: String)
+
+    @Query("DELETE FROM cached_practice_sessions WHERE userId = :userId")
+    suspend fun clearUserPracticeSessions(userId: String)
+
+    @Query("DELETE FROM cached_flashcards WHERE userId = :userId")
+    suspend fun clearUserFlashcards(userId: String)
 }
 
 @Database(

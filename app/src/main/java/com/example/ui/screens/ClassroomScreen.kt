@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,9 +27,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
@@ -38,8 +41,11 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -47,6 +53,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -69,11 +76,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.ai.ClassroomLessonStage
+import com.example.data.curriculum.CurriculumCategory
+import com.example.data.curriculum.NigerianCurriculumRepository
 import com.example.data.model.ClassroomSession
 import com.example.ui.theme.ChalkCyan
 import com.example.ui.theme.ChalkMuted
@@ -101,6 +111,7 @@ fun ClassroomScreen(
     var questionInput by remember { mutableStateOf("") }
     var showHistorySheet by remember { mutableStateOf(false) }
     var showVoiceSheet by remember { mutableStateOf(false) }
+    var showTopicSetupSheet by remember { mutableStateOf(false) }
     var speechError by remember { mutableStateOf<String?>(null) }
 
     val micPermissionLauncher = rememberLauncherForActivityResult(
@@ -144,6 +155,8 @@ fun ClassroomScreen(
             ClassroomHeaderBar(
                 state = state,
                 isSpeaking = voiceState.isSpeaking,
+                onOpenTopicSetup = { showTopicSetupSheet = true },
+                onBookmarkLesson = { viewModel.bookmarkCurrentLesson() },
                 onToggleVoiceSheet = { showVoiceSheet = true },
                 onToggleHistorySheet = { showHistorySheet = true },
                 onToggleFullScreen = { viewModel.toggleFullScreen() },
@@ -220,10 +233,21 @@ fun ClassroomScreen(
                         }
                         Spacer(Modifier.height(16.dp))
                         Text(
-                            text = "Tap Start Lesson to begin structured chalkboard instruction with Teacher Dean.",
+                            text = "Tap Start Lesson to begin structured chalkboard instruction with Teacher Dean, or pick another topic below.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = ChalkCyan
                         )
+                        Spacer(Modifier.height(14.dp))
+                        OutlinedButton(
+                            onClick = { showTopicSetupSheet = true },
+                            border = BorderStroke(1.dp, ChalkYellow),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = ChalkYellow),
+                            modifier = Modifier.testTag("classroom_choose_topic_button")
+                        ) {
+                            Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Choose Class Subject & Topic")
+                        }
                     }
                 } else {
                     LazyColumn(
@@ -233,19 +257,11 @@ fun ClassroomScreen(
                         modifier = Modifier.fillMaxSize()
                     ) {
                         items(state.boardSections) { section ->
-                            Text(
-                                text = section,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = ChalkWhite
-                            )
+                            FormattedChalkboardSection(section)
                         }
                         if (state.streamingDraft.isNotBlank()) {
                             item {
-                                Text(
-                                    text = state.streamingDraft,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = ChalkWhite.copy(alpha = 0.92f)
-                                )
+                                FormattedChalkboardSection(state.streamingDraft)
                             }
                         }
                         if (state.isGenerating) {
@@ -300,15 +316,27 @@ fun ClassroomScreen(
                                             style = MaterialTheme.typography.bodySmall,
                                             color = ChalkMuted
                                         )
-                                        Button(
-                                            onClick = { viewModel.continueTodaysLesson() },
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = ChalkYellow,
-                                                contentColor = ChalkboardBackground
-                                            ),
-                                            modifier = Modifier.testTag("classroom_continue_today_button")
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            Text("Continue Today's Lesson")
+                                            Button(
+                                                onClick = { viewModel.continueTodaysLesson() },
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = ChalkYellow,
+                                                    contentColor = ChalkboardBackground
+                                                ),
+                                                modifier = Modifier.testTag("classroom_continue_today_button")
+                                            ) {
+                                                Text("Continue Today's Lesson")
+                                            }
+                                            OutlinedButton(
+                                                onClick = { showTopicSetupSheet = true },
+                                                border = BorderStroke(1.dp, ChalkCyan),
+                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = ChalkCyan)
+                                            ) {
+                                                Text("Pick New Topic")
+                                            }
                                         }
                                     }
                                 }
@@ -389,6 +417,13 @@ fun ClassroomScreen(
                     Spacer(Modifier.width(4.dp))
                     Text("Stop")
                 }
+
+                AssistChip(
+                    onClick = { showTopicSetupSheet = true },
+                    label = { Text("Change Topic") },
+                    colors = AssistChipDefaults.assistChipColors(labelColor = ChalkWhite),
+                    border = BorderStroke(1.dp, ChalkMuted.copy(alpha = 0.5f))
+                )
             }
 
             // Ask Teacher Input + Speech Mic
@@ -455,6 +490,21 @@ fun ClassroomScreen(
                 }
             }
         }
+    }
+
+    if (showTopicSetupSheet) {
+        ClassroomTopicSetupSheet(
+            onDismiss = { showTopicSetupSheet = false },
+            onStartLesson = { subj, topic, subtopic, level ->
+                showTopicSetupSheet = false
+                viewModel.startFreshLesson(
+                    subject = subj,
+                    topic = topic,
+                    subtopic = subtopic,
+                    examOrLevel = level
+                )
+            }
+        )
     }
 
     if (showHistorySheet) {
@@ -570,9 +620,239 @@ fun ClassroomScreen(
 }
 
 @Composable
+private fun FormattedChalkboardSection(rawSection: String) {
+    val lines = remember(rawSection) { rawSection.split("\n") }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        var inDiagram = false
+        val diagramBuffer = mutableListOf<String>()
+
+        fun flushDiagram(keyPrefix: String, target: MutableList<@Composable () -> Unit>) {
+            if (diagramBuffer.isNotEmpty()) {
+                val text = diagramBuffer.joinToString("\n")
+                target.add {
+                    Surface(
+                        color = ChalkboardBackground,
+                        border = BorderStroke(1.dp, ChalkCyan.copy(alpha = 0.6f)),
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = text,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = ChalkCyan,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+                diagramBuffer.clear()
+            }
+        }
+
+        val blocks = mutableListOf<@Composable () -> Unit>()
+        lines.forEach { line ->
+            val trimmed = line.trim()
+            when {
+                trimmed.startsWith("[DIAGRAM]", ignoreCase = true) -> {
+                    flushDiagram("d", blocks)
+                    inDiagram = true
+                    blocks.add {
+                        Text(
+                            text = trimmed,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = ChalkCyan
+                        )
+                    }
+                }
+                trimmed.startsWith("[OBJECTIVES]", ignoreCase = true) ||
+                    trimmed.startsWith("[KEY CONCEPT]", ignoreCase = true) ||
+                    trimmed.startsWith("[EXAM PITFALLS]", ignoreCase = true) ||
+                    trimmed.startsWith("[SUMMARY]", ignoreCase = true) ||
+                    trimmed.startsWith("[ASSIGNMENT]", ignoreCase = true) ||
+                    trimmed.startsWith("===") -> {
+                    inDiagram = false
+                    flushDiagram("e", blocks)
+                    blocks.add {
+                        Text(
+                            text = line,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = ChalkYellow
+                        )
+                    }
+                }
+                trimmed.startsWith("Q:") -> {
+                    inDiagram = false
+                    flushDiagram("q", blocks)
+                    blocks.add {
+                        Text(
+                            text = line,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = ChalkCyan
+                        )
+                    }
+                }
+                inDiagram -> {
+                    diagramBuffer.add(line)
+                }
+                else -> {
+                    blocks.add {
+                        Text(
+                            text = line,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = ChalkWhite
+                        )
+                    }
+                }
+            }
+        }
+        flushDiagram("end", blocks)
+        blocks.forEach { it() }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun ClassroomTopicSetupSheet(
+    onDismiss: () -> Unit,
+    onStartLesson: (subject: String, topic: String, subtopic: String, examOrLevel: String) -> Unit
+) {
+    var selectedCategory by remember { mutableStateOf(CurriculumCategory.JAMB) }
+    val levels = remember(selectedCategory) {
+        NigerianCurriculumRepository.levelsForCategory(selectedCategory)
+    }
+    var selectedLevel by remember(selectedCategory) {
+        mutableStateOf(levels.firstOrNull().orEmpty())
+    }
+    val subjects = remember(selectedCategory, selectedLevel) {
+        NigerianCurriculumRepository.subjectsForCategory(
+            selectedCategory,
+            if (levels.size > 1) selectedLevel else null
+        )
+    }
+    var selectedSubject by remember(subjects) { mutableStateOf(subjects.firstOrNull()) }
+    var selectedTopic by remember(selectedSubject) { mutableStateOf(selectedSubject?.topics?.firstOrNull()) }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "Pre-Class Lesson Setup",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+            Text("Track / Exam", style = MaterialTheme.typography.labelLarge)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CurriculumCategory.entries.forEach { cat ->
+                    FilterChip(
+                        selected = selectedCategory == cat,
+                        onClick = { selectedCategory = cat },
+                        label = { Text(cat.title) }
+                    )
+                }
+            }
+            if (levels.size > 1) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    levels.forEach { lvl ->
+                        FilterChip(
+                            selected = selectedLevel == lvl,
+                            onClick = { selectedLevel = lvl },
+                            label = { Text(lvl) }
+                        )
+                    }
+                }
+            }
+            Text("Subject", style = MaterialTheme.typography.labelLarge)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                subjects.forEach { subj ->
+                    FilterChip(
+                        selected = selectedSubject?.id == subj.id,
+                        onClick = { selectedSubject = subj },
+                        label = { Text(subj.name) }
+                    )
+                }
+            }
+            val topics = selectedSubject?.topics.orEmpty()
+            Text("Topic", style = MaterialTheme.typography.labelLarge)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                topics.forEach { topic ->
+                    FilterChip(
+                        selected = selectedTopic?.id == topic.id,
+                        onClick = { selectedTopic = topic },
+                        label = { Text(topic.title) }
+                    )
+                }
+            }
+
+            selectedTopic?.let { t ->
+                if (t.objectives.isNotEmpty()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Objectives: ${t.objectives.joinToString("; ")}",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+            }
+
+            Button(
+                onClick = {
+                    val subj = selectedSubject ?: return@Button
+                    val topic = selectedTopic ?: subj.topics.firstOrNull() ?: return@Button
+                    onStartLesson(
+                        subj.name,
+                        topic.title,
+                        topic.subtopics.firstOrNull().orEmpty(),
+                        subj.levelLabel
+                    )
+                },
+                enabled = selectedSubject != null && selectedTopic != null,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("Start Fresh Classroom Lesson")
+            }
+            Spacer(Modifier.height(14.dp))
+        }
+    }
+}
+
+@Composable
 private fun ClassroomHeaderBar(
     state: ClassroomUiState,
     isSpeaking: Boolean,
+    onOpenTopicSetup: () -> Unit,
+    onBookmarkLesson: () -> Unit,
     onToggleVoiceSheet: () -> Unit,
     onToggleHistorySheet: () -> Unit,
     onToggleFullScreen: () -> Unit,
@@ -604,6 +884,23 @@ private fun ClassroomHeaderBar(
             )
         }
         Row {
+            IconButton(onClick = onOpenTopicSetup) {
+                Icon(
+                    imageVector = Icons.Filled.Tune,
+                    contentDescription = "Choose subject and topic",
+                    tint = ChalkWhite
+                )
+            }
+            IconButton(
+                onClick = onBookmarkLesson,
+                modifier = Modifier.testTag("classroom_bookmark_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.BookmarkAdd,
+                    contentDescription = "Bookmark lesson",
+                    tint = ChalkWhite
+                )
+            }
             IconButton(onClick = onToggleSpeak) {
                 Icon(
                     imageVector = if (isSpeaking) Icons.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,

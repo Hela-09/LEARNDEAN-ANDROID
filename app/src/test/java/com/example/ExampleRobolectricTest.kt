@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.curriculum.CurriculumCategory
 import com.example.data.curriculum.NigerianCurriculumRepository
 import com.example.ui.navigation.BottomNavDestination
+import com.example.ui.navigation.SecondaryRoute
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -36,6 +37,8 @@ class ExampleRobolectricTest {
         )
         assertEquals(BottomNavDestination.CLASSROOM, BottomNavDestination.entries[2])
         assertTrue(BottomNavDestination.entries[2].isCenterProminent)
+        assertEquals("notifications", SecondaryRoute.NOTIFICATIONS)
+        assertEquals("study_planner", SecondaryRoute.STUDY_PLANNER)
     }
 
     @Test
@@ -49,6 +52,14 @@ class ExampleRobolectricTest {
         assertTrue(all.any { it.category == CurriculumCategory.PRIMARY })
         assertTrue(all.any { it.category == CurriculumCategory.JSS })
         assertTrue(all.any { it.category == CurriculumCategory.SSS })
+        assertTrue(NigerianCurriculumRepository.searchCurriculum("Calculus").isNotEmpty())
+        assertTrue(
+            NigerianCurriculumRepository.recommendedTopicsFor(
+                schoolLevel = "SSS 3",
+                targetExam = "JAMB",
+                weakSubjects = listOf("Physics")
+            ).isNotEmpty()
+        )
     }
 
     @Test
@@ -60,5 +71,28 @@ class ExampleRobolectricTest {
         assertTrue(json.contains("\"examTimerMinutes\": 120"))
         assertTrue(json.contains("\"recommendedStudyGoalMinutes\": 40"))
         assertFalse(NigerianCurriculumRepository.jambBrochure.isEmpty())
+    }
+
+    @Test
+    fun `firebase project config and auth error mapping preserve educore-66491 and clear messages`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertEquals("educore-66491", context.getString(R.string.project_id))
+        assertTrue(context.getString(R.string.firestore_database_id).isNotBlank())
+        assertTrue(context.getString(R.string.default_web_client_id).isNotBlank())
+
+        val collisionMsg = com.example.data.auth.AuthValidators.mapAuthError(
+            com.google.firebase.auth.FirebaseAuthUserCollisionException("ERROR_ACCOUNT_EXISTS_WITH_DIFFERENT_CREDENTIAL", "Exists")
+        )
+        assertTrue(collisionMsg.contains("Account Settings"))
+
+        val disabledMsg = com.example.data.auth.AuthValidators.mapAuthError(
+            com.google.firebase.auth.FirebaseAuthInvalidUserException("ERROR_USER_DISABLED", "Disabled")
+        )
+        assertTrue(disabledMsg.contains("disabled"))
+
+        val badCredsMsg = com.example.data.auth.AuthValidators.mapAuthError(
+            com.google.firebase.auth.FirebaseAuthInvalidCredentialsException("ERROR_WRONG_PASSWORD", "Wrong")
+        )
+        assertTrue(badCredsMsg.contains("Incorrect email or password"))
     }
 }

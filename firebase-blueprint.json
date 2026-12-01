@@ -17,6 +17,12 @@
         "completedPracticesCount": { "type": "integer", "description": "Total submitted practice sessions." },
         "themeMode": { "type": "string", "enum": ["SYSTEM", "LIGHT", "DARK"] },
         "fontFamily": { "type": "string", "enum": ["ROBOTO", "INTER", "NUNITO_SANS"] },
+        "phoneNumber": { "type": "string", "description": "Linked phone number (optional, E.164)." },
+        "onboardingCompleted": { "type": "boolean", "description": "Whether student onboarding has been completed." },
+        "acceptedTermsAt": { "type": "string", "format": "date-time", "description": "Server timestamp when learner accepted Terms and Privacy Policy." },
+        "authProviders": { "type": "array", "items": { "type": "string" }, "description": "Linked Firebase Auth provider IDs for account display." },
+        "examTargetLabel": { "type": "string", "description": "Optional user-set exam target label (e.g. JAMB UTME 2027)." },
+        "examTargetDateMillis": { "type": "integer", "description": "Optional epoch millis of user-set target exam date (0 when unset)." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
       },
@@ -148,6 +154,77 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "activityType", "title", "subject", "examOrLevel", "minutesSpent", "createdAt", "updatedAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Persisted event-driven notification item in the student's Notification Centre.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "category": { "type": "string", "enum": ["REMINDER", "RESULT", "RECOMMENDATION", "SECURITY", "ANNOUNCEMENT"] },
+        "notificationRead": { "type": "boolean" },
+        "actionRoute": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "body", "category", "notificationRead", "createdAt", "updatedAt"]
+    },
+    "MistakeEntry": {
+      "title": "MistakeEntry",
+      "description": "Captured incorrect practice question for targeted revision in Mistake Notebook.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "subject": { "type": "string" },
+        "topic": { "type": "string" },
+        "examType": { "type": "string" },
+        "question": { "type": "string" },
+        "options": { "type": "array", "items": { "type": "string" } },
+        "selectedIndex": { "type": "integer" },
+        "correctIndex": { "type": "integer" },
+        "explanation": { "type": "string" },
+        "reviewed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "subject", "topic", "examType", "question", "options", "selectedIndex", "correctIndex", "explanation", "reviewed", "createdAt", "updatedAt"]
+    },
+    "SavedQuestion": {
+      "title": "SavedQuestion",
+      "description": "Practice question bookmarked by the learner for quick revision.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "subject": { "type": "string" },
+        "topic": { "type": "string" },
+        "examType": { "type": "string" },
+        "question": { "type": "string" },
+        "options": { "type": "array", "items": { "type": "string" } },
+        "correctIndex": { "type": "integer" },
+        "explanation": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "subject", "topic", "examType", "question", "options", "correctIndex", "explanation", "createdAt", "updatedAt"]
+    },
+    "StudyPlanItem": {
+      "title": "StudyPlanItem",
+      "description": "Learner-authored study planner task synced across devices.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "subject": { "type": "string" },
+        "examOrLevel": { "type": "string" },
+        "targetMinutes": { "type": "integer" },
+        "completed": { "type": "boolean" },
+        "scheduledLabel": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "subject", "examOrLevel", "targetMinutes", "completed", "scheduledLabel", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -178,6 +255,22 @@
     "/users/{userId}/study_activities/{activityId}": {
       "schema": { "$ref": "#/entities/StudyActivity" },
       "description": "Learner study history events."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Synced Notification Centre items."
+    },
+    "/users/{userId}/mistakes/{mistakeId}": {
+      "schema": { "$ref": "#/entities/MistakeEntry" },
+      "description": "Mistake Notebook captured questions."
+    },
+    "/users/{userId}/saved_questions/{questionId}": {
+      "schema": { "$ref": "#/entities/SavedQuestion" },
+      "description": "Saved practice questions for revision."
+    },
+    "/users/{userId}/study_plans/{planId}": {
+      "schema": { "$ref": "#/entities/StudyPlanItem" },
+      "description": "Student study planner items."
     }
   }
 }

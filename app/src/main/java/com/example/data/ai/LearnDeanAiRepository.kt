@@ -140,7 +140,8 @@ class LearnDeanAiRepository(
                 appendLine("Current Teaching Stage (${stage.stepNumber}/4): ${stage.title}")
                 appendLine("Teaching Task: ${stage.instruction}")
                 appendLine("Rules:")
-                appendLine("- Write cleanly as chalkboard notes using plain text headings (e.g. [OBJECTIVES], [KEY CONCEPT], [EXAMPLE 1], [ASSIGNMENT], [SUMMARY]), bullet points, and clear Unicode math symbols (², ³, √, ×, ÷, π, Δ, →) and ₦ for Naira.")
+                appendLine("- Write cleanly as chalkboard notes using plain text headings ([OBJECTIVES], [KEY CONCEPT], [DIAGRAM], [EXAMPLE 1], [EXAMPLE 2], [GUIDED CHECK], [EXAM PITFALLS], [SUMMARY], [ASSIGNMENT]), bullet points, and clear Unicode math symbols (², ³, √, ×, ÷, π, Δ, →) and ₦ for Naira.")
+                appendLine("- When explaining processes, circuits, geometry, or cycles, include a tidy ASCII schematic inside a [DIAGRAM] block.")
                 appendLine("- Do NOT skip teaching and jump straight to a summary unless this is Stage 4.")
                 appendLine("- Keep tone warm, authoritative, age-appropriate for $examOrLevel.")
                 if (priorBoardContent.isNotBlank()) {
@@ -316,6 +317,116 @@ class LearnDeanAiRepository(
             throw e
         } catch (e: Exception) {
             Log.e(AI_TAG, "Note summarization failed", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun generatePracticeQuestionsFromNote(
+        fileName: String,
+        subject: String,
+        examOrLevel: String,
+        noteSourceText: String,
+        questionCount: Int = 8
+    ): Result<List<PracticeQuestion>> {
+        return try {
+            requireOnline()
+            val clampedCount = questionCount.coerceIn(3, 20)
+            val contextExcerpt = noteSourceText.take(12000).ifBlank {
+                "Student study note titled '$fileName' under $subject ($examOrLevel)."
+            }
+            val prompt = """
+                Generate $clampedCount original multiple-choice practice questions directly grounded in this student's uploaded study note:
+                Note File: $fileName
+                Subject: $subject
+                Level / Exam: $examOrLevel
+                
+                Note Content / Summary:
+                $contextExcerpt
+                
+                Requirements:
+                - Every question must test key concepts, formulas, definitions, or reasoning from the note.
+                - Each question MUST have 4 distinct options and 1 accurate correctIndex (0 to 3).
+                - Include a clear educational explanation citing the concept.
+            """.trimIndent()
+
+            val response = withTimeout(60_000L) {
+                practiceModel.generateContent(prompt)
+            }
+            val jsonText = response.text ?: throw IllegalStateException("AI Practice returned empty output.")
+            val arr = JSONObject(jsonText).getJSONArray("questions")
+            val questions = mutableListOf<PracticeQuestion>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                val optsJson = obj.getJSONArray("options")
+                val opts = (0 until optsJson.length()).map { optsJson.getString(it) }
+                if (opts.size >= 2) {
+                    questions.add(
+                        PracticeQuestion(
+                            number = questions.size + 1,
+                            question = obj.getString("question"),
+                            options = opts,
+                            correctIndex = obj.optInt("correctIndex", 0).coerceIn(0, opts.lastIndex),
+                            explanation = obj.optString("explanation", "Review your uploaded note summary for details.")
+                        )
+                    )
+                }
+            }
+            if (questions.isEmpty()) {
+                Result.failure(IllegalStateException("Could not generate practice questions from this note."))
+            } else {
+                Result.success(questions)
+            }
+        } catch (e: TimeoutCancellationException) {
+            Result.failure(IllegalStateException("Practice generation timed out. Please retry."))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(AI_TAG, "Note practice generation failed", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun generateFlashcardsFromNote(
+        fileName: String,
+        subject: String,
+        examOrLevel: String,
+        noteSourceText: String,
+        count: Int = 6
+    ): Result<List<GeneratedFlashcardItem>> {
+        return try {
+            requireOnline()
+            val clamped = count.coerceIn(3, 15)
+            val contextExcerpt = noteSourceText.take(12000).ifBlank {
+                "Student study note titled '$fileName' under $subject ($examOrLevel)."
+            }
+            val prompt = """
+                Create $clamped high-yield active-recall flashcards based on this student's uploaded note:
+                Note File: $fileName
+                Subject: $subject
+                Level / Exam: $examOrLevel
+                
+                Note Content / Summary:
+                $contextExcerpt
+            """.trimIndent()
+            val response = withTimeout(60_000L) {
+                flashcardModel.generateContent(prompt)
+            }
+            val jsonText = response.text ?: throw IllegalStateException("AI returned empty flashcard output.")
+            val arr = JSONObject(jsonText).getJSONArray("cards")
+            val items = (0 until arr.length()).map { idx ->
+                val item = arr.getJSONObject(idx)
+                GeneratedFlashcardItem(
+                    question = item.getString("question"),
+                    answer = item.getString("answer")
+                )
+            }
+            Result.success(items)
+        } catch (e: TimeoutCancellationException) {
+            Result.failure(IllegalStateException("Flashcard generation timed out. Please retry."))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(AI_TAG, "Note flashcard generation failed", e)
             Result.failure(e)
         }
     }

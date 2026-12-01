@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,9 +27,14 @@ import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Style
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -44,6 +48,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,13 +73,27 @@ import java.io.File
 fun NotesUploadScreen(
     innerPadding: PaddingValues,
     viewModel: NotesViewModel,
-    isOnline: Boolean
+    isOnline: Boolean,
+    onGeneratePracticeFromNote: (CachedNoteEntity) -> Unit,
+    onGenerateFlashcardsFromNote: (CachedNoteEntity) -> Unit
 ) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val notes by viewModel.localNotes.collectAsStateWithLifecycle()
     var pendingCaptureFile by remember { mutableStateOf<File?>(null) }
     var openError by remember { mutableStateOf<String?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+    var renameTarget by remember { mutableStateOf<CachedNoteEntity?>(null) }
+    var renameInput by remember { mutableStateOf("") }
+
+    val filteredNotes = remember(notes, searchQuery) {
+        if (searchQuery.isBlank()) notes
+        else notes.filter {
+            it.fileName.contains(searchQuery, ignoreCase = true) ||
+                it.subject.contains(searchQuery, ignoreCase = true) ||
+                it.examOrLevel.contains(searchQuery, ignoreCase = true)
+        }
+    }
 
     val documentPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
@@ -122,10 +141,19 @@ fun NotesUploadScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Import PDF, DOC/DOCX, PPT/PPTX, TXT, or JPG/PNG study notes. Files are cached securely on your device and synced to your account.",
+                    text = "Import study documents and lecture photos. Cached securely offline and synced to your account.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Spacer(Modifier.size(8.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("PDF", "DOC / DOCX", "PPT / PPTX", "TXT", "JPG / PNG").forEach { fmt ->
+                        AssistChip(onClick = {}, label = { Text(fmt) })
+                    }
+                }
             }
 
             item {
@@ -216,14 +244,26 @@ fun NotesUploadScreen(
             }
 
             item {
-                Text(
-                    text = "Saved Study Notes (${notes.size})",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Saved Study Notes (${filteredNotes.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    if (notes.isNotEmpty()) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            label = { Text("Search uploaded notes by title or subject") },
+                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
             }
 
-            if (notes.isEmpty()) {
+            if (filteredNotes.isEmpty()) {
                 item {
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
@@ -234,12 +274,16 @@ fun NotesUploadScreen(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = "No uploaded notes yet",
+                                text = if (notes.isEmpty()) "No uploaded notes yet" else "No matching notes found",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "Use Upload Docs, Pick Photos, or Camera Scan above to save handouts, past assignments, or class notes.",
+                                text = if (notes.isEmpty()) {
+                                    "Use Upload Docs, Pick Photos, or Camera Scan above to save handouts, past assignments, or class notes."
+                                } else {
+                                    "Try a different search filter."
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -247,7 +291,7 @@ fun NotesUploadScreen(
                     }
                 }
             } else {
-                items(notes, key = { it.id }) { note ->
+                items(filteredNotes, key = { it.id }) { note ->
                     NoteItemCard(
                         note = note,
                         isOnline = isOnline,
@@ -261,13 +305,49 @@ fun NotesUploadScreen(
                                 openError = it.localizedMessage ?: "No viewer app installed for .${note.fileExtension} files."
                             }
                         },
+                        onRename = {
+                            renameTarget = note
+                            renameInput = note.fileName
+                        },
                         onSummarize = { viewModel.generateAiSummaryForNote(note) },
+                        onGeneratePractice = { onGeneratePracticeFromNote(note) },
+                        onGenerateFlashcards = { onGenerateFlashcardsFromNote(note) },
                         onRetrySync = { viewModel.retrySync(note) },
                         onDelete = { viewModel.deleteNote(note.id, note.localFilePath) }
                     )
                 }
             }
         }
+    }
+
+    renameTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            title = { Text("Rename Study Note") },
+            text = {
+                OutlinedTextField(
+                    value = renameInput,
+                    onValueChange = { renameInput = it },
+                    label = { Text("Note Title") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.renameNote(target, renameInput)
+                        renameTarget = null
+                    },
+                    enabled = renameInput.isNotBlank()
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameTarget = null }) { Text("Cancel") }
+            }
+        )
     }
 }
 
@@ -278,7 +358,10 @@ private fun NoteItemCard(
     isOnline: Boolean,
     isSummarizing: Boolean,
     onOpen: () -> Unit,
+    onRename: () -> Unit,
     onSummarize: () -> Unit,
+    onGeneratePractice: () -> Unit,
+    onGenerateFlashcards: () -> Unit,
     onRetrySync: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -298,7 +381,7 @@ private fun NoteItemCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(
                     imageVector = Icons.Filled.Description,
@@ -318,6 +401,9 @@ private fun NoteItemCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+                IconButton(onClick = onRename) {
+                    Icon(Icons.Filled.Edit, contentDescription = "Rename note")
                 }
                 IconButton(onClick = onDelete) {
                     Icon(Icons.Filled.Delete, contentDescription = "Delete note")
@@ -362,6 +448,22 @@ private fun NoteItemCard(
                         Spacer(Modifier.width(6.dp))
                         Text("AI Summary")
                     }
+                }
+                OutlinedButton(
+                    onClick = onGeneratePractice,
+                    enabled = isOnline
+                ) {
+                    Icon(Icons.Filled.Quiz, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Practice Qs")
+                }
+                OutlinedButton(
+                    onClick = onGenerateFlashcards,
+                    enabled = isOnline
+                ) {
+                    Icon(Icons.Filled.Style, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Flashcards")
                 }
                 if (statusEnum != NoteUploadStatus.SYNCED) {
                     OutlinedButton(onClick = onRetrySync, enabled = isOnline) {

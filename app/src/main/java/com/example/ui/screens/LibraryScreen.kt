@@ -24,9 +24,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.School
@@ -37,10 +39,12 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -68,7 +72,7 @@ import com.example.data.curriculum.SyllabusTopic
 import com.example.data.model.Bookmark
 import com.example.data.model.ExamType
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
     innerPadding: PaddingValues,
@@ -83,9 +87,14 @@ fun LibraryScreen(
     onStartFlashcardsFromTopic: (SyllabusSubject, SyllabusTopic) -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
+    var selectedTerm by remember { mutableStateOf("All") }
+    var savedOnly by remember { mutableStateOf(false) }
     var expandedSubjectId by remember { mutableStateOf<String?>(null) }
     var jambTabIndex by remember { mutableIntStateOf(0) }
+    var brochureGroupFilter by remember { mutableStateOf("All") }
+    var selectedCheckerSubjects by remember { mutableStateOf(listOf("Use of English", "Mathematics", "Physics", "Chemistry")) }
     var jsonDialogSubject by remember { mutableStateOf<SyllabusSubject?>(null) }
+    var studySheetTarget by remember { mutableStateOf<Pair<SyllabusSubject, SyllabusTopic>?>(null) }
 
     val bookmarkedTopicIds = remember(bookmarks) {
         bookmarks.map { it.topicId }.toSet()
@@ -95,17 +104,41 @@ fun LibraryScreen(
         NigerianCurriculumRepository.levelsForCategory(selectedCategory)
     }
 
-    val subjects = remember(selectedCategory, selectedLevel, searchQuery) {
+    val supportsTermFilter = selectedCategory in setOf(
+        CurriculumCategory.PRIMARY,
+        CurriculumCategory.JSS,
+        CurriculumCategory.SSS
+    )
+
+    val subjects = remember(selectedCategory, selectedLevel, searchQuery, selectedTerm, savedOnly, bookmarkedTopicIds) {
         NigerianCurriculumRepository.subjectsForCategory(
             category = selectedCategory,
             levelFilter = if (levels.size > 1) selectedLevel else null
-        ).filter { subject ->
-            searchQuery.isBlank() ||
-                subject.name.contains(searchQuery, ignoreCase = true) ||
-                subject.topics.any { t ->
+        ).mapNotNull { subject ->
+            val filteredTopics = subject.topics.filter { t ->
+                val matchesTerm = !supportsTermFilter || selectedTerm == "All" || t.term.equals(selectedTerm, ignoreCase = true)
+                val matchesSaved = !savedOnly || bookmarkedTopicIds.contains(t.id)
+                val matchesSearch = searchQuery.isBlank() ||
+                    subject.name.contains(searchQuery, ignoreCase = true) ||
                     t.title.contains(searchQuery, ignoreCase = true) ||
-                        t.subtopics.any { s -> s.contains(searchQuery, ignoreCase = true) }
-                }
+                    t.subtopics.any { s -> s.contains(searchQuery, ignoreCase = true) }
+                matchesTerm && matchesSaved && matchesSearch
+            }
+            if (filteredTopics.isNotEmpty()) subject.copy(topics = filteredTopics) else null
+        }
+    }
+
+    val brochureGroups = remember {
+        listOf("All") + NigerianCurriculumRepository.jambBrochure.map { it.categoryGroup }.distinct()
+    }
+    val filteredBrochure = remember(brochureGroupFilter, searchQuery) {
+        NigerianCurriculumRepository.jambBrochure.filter { entry ->
+            val matchesGroup = brochureGroupFilter == "All" || entry.categoryGroup == brochureGroupFilter
+            val matchesQuery = searchQuery.isBlank() ||
+                entry.programme.contains(searchQuery, ignoreCase = true) ||
+                entry.faculty.contains(searchQuery, ignoreCase = true) ||
+                entry.utmeSubjects.any { it.contains(searchQuery, ignoreCase = true) }
+            matchesGroup && matchesQuery
         }
     }
 
@@ -137,7 +170,7 @@ fun LibraryScreen(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    label = { Text("Search subjects, topics, or subtopics") },
+                    label = { Text("Search subjects, topics, subtopics, or courses") },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     singleLine = true,
                     modifier = Modifier
@@ -157,7 +190,10 @@ fun LibraryScreen(
                     CurriculumCategory.entries.forEach { category ->
                         FilterChip(
                             selected = category == selectedCategory,
-                            onClick = { onSelectCategory(category) },
+                            onClick = {
+                                onSelectCategory(category)
+                                selectedTerm = "All"
+                            },
                             label = { Text(category.title) },
                             modifier = Modifier.testTag("library_cat_${category.name.lowercase()}")
                         )
@@ -185,6 +221,40 @@ fun LibraryScreen(
                 }
             }
 
+            // Term & Saved filter strip
+            if (!(selectedCategory == CurriculumCategory.JAMB && jambTabIndex == 1)) {
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (supportsTermFilter) {
+                            listOf("All", "1st Term", "2nd Term", "3rd Term").forEach { term ->
+                                FilterChip(
+                                    selected = selectedTerm == term,
+                                    onClick = { selectedTerm = term },
+                                    label = { Text(term) }
+                                )
+                            }
+                        }
+                        FilterChip(
+                            selected = savedOnly,
+                            onClick = { savedOnly = !savedOnly },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (savedOnly) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = { Text("Saved Only") }
+                        )
+                    }
+                }
+            }
+
             // JAMB Syllabus vs JAMB Brochure Tab
             if (selectedCategory == CurriculumCategory.JAMB) {
                 item {
@@ -197,14 +267,46 @@ fun LibraryScreen(
                         Tab(
                             selected = jambTabIndex == 1,
                             onClick = { jambTabIndex = 1 },
-                            text = { Text("JAMB Brochure") }
+                            text = { Text("JAMB Brochure & Checker") }
                         )
                     }
                 }
             }
 
             if (selectedCategory == CurriculumCategory.JAMB && jambTabIndex == 1) {
-                items(NigerianCurriculumRepository.jambBrochure) { entry ->
+                item {
+                    JambCombinationCheckerCard(
+                        selectedSubjects = selectedCheckerSubjects,
+                        onToggleSubject = { subj ->
+                            selectedCheckerSubjects = if (subj == "Use of English") {
+                                selectedCheckerSubjects
+                            } else if (selectedCheckerSubjects.contains(subj)) {
+                                selectedCheckerSubjects - subj
+                            } else if (selectedCheckerSubjects.size < 4) {
+                                selectedCheckerSubjects + subj
+                            } else {
+                                listOf("Use of English") + selectedCheckerSubjects.drop(2) + subj
+                            }
+                        }
+                    )
+                }
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        brochureGroups.forEach { group ->
+                            FilterChip(
+                                selected = brochureGroupFilter == group,
+                                onClick = { brochureGroupFilter = group },
+                                label = { Text(group) }
+                            )
+                        }
+                    }
+                }
+                items(filteredBrochure) { entry ->
                     JambBrochureCard(entry)
                 }
             } else if (subjects.isEmpty()) {
@@ -223,7 +325,7 @@ fun LibraryScreen(
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "Clear your search filter or switch school level.",
+                                text = "Clear your search, term, or Saved filter, or switch school level.",
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
@@ -240,6 +342,7 @@ fun LibraryScreen(
                             expandedSubjectId = if (isExpanded) null else subject.id
                         },
                         onShowStructuredJson = { jsonDialogSubject = subject },
+                        onOpenTopicSheet = { topic -> studySheetTarget = subject to topic },
                         onToggleBookmark = { topic -> onToggleBookmark(subject, topic) },
                         onStartFreshClassroom = { topic -> onStartFreshClassroom(subject, topic) },
                         onStartPractice = { topic ->
@@ -254,6 +357,106 @@ fun LibraryScreen(
                         onStartFlashcards = { topic -> onStartFlashcardsFromTopic(subject, topic) }
                     )
                 }
+            }
+        }
+    }
+
+    studySheetTarget?.let { (subject, topic) ->
+        ModalBottomSheet(onDismissRequest = { studySheetTarget = null }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "${subject.name} • ${subject.levelLabel} (${topic.term})",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = topic.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                if (topic.learningMaterial.isNotBlank()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "Concise Study Notes",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = topic.learningMaterial,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    }
+                }
+                Text("Subtopics", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    topic.subtopics.forEach { sub ->
+                        AssistChip(onClick = {}, label = { Text(sub) })
+                    }
+                }
+                Text("Curriculum Objectives", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                topic.objectives.forEach { obj ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(
+                            Icons.Filled.CheckCircle,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(obj, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = {
+                            studySheetTarget = null
+                            onStartFreshClassroom(subject, topic)
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Filled.School, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Classroom")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            studySheetTarget = null
+                            val examType = when (subject.category) {
+                                CurriculumCategory.JAMB -> ExamType.JAMB
+                                CurriculumCategory.WAEC -> ExamType.WAEC
+                                CurriculumCategory.NECO -> ExamType.NECO
+                                else -> ExamType.SCHOOL
+                            }
+                            onStartPracticeFromTopic(examType, subject, topic)
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Filled.Quiz, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Practice")
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
             }
         }
     }
@@ -286,6 +489,7 @@ private fun SubjectLibraryCard(
     bookmarkedTopicIds: Set<String>,
     onToggleExpand: () -> Unit,
     onShowStructuredJson: () -> Unit,
+    onOpenTopicSheet: (SyllabusTopic) -> Unit,
     onToggleBookmark: (SyllabusTopic) -> Unit,
     onStartFreshClassroom: (SyllabusTopic) -> Unit,
     onStartPractice: (SyllabusTopic) -> Unit,
@@ -341,6 +545,38 @@ private fun SubjectLibraryCard(
                 }
             }
 
+            if (isExpanded && (subject.examFormatDetails.isNotBlank() || subject.paperRequirements.isNotEmpty())) {
+                Spacer(Modifier.height(6.dp))
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (subject.examFormatDetails.isNotBlank()) {
+                            Text(
+                                text = subject.examFormatDetails,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        if (subject.paperRequirements.isNotEmpty()) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                subject.paperRequirements.forEach { req ->
+                                    AssistChip(onClick = {}, label = { Text(req) })
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             if (subject.category == CurriculumCategory.JAMB && isExpanded) {
                 Spacer(Modifier.height(6.dp))
                 AssistChip(
@@ -371,12 +607,19 @@ private fun SubjectLibraryCard(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = topic.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.weight(1f)
-                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "${topic.title} (${topic.term})",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                    IconButton(onClick = { onOpenTopicSheet(topic) }) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Info,
+                                            contentDescription = "Read study notes & objectives"
+                                        )
+                                    }
                                     IconButton(onClick = { onToggleBookmark(topic) }) {
                                         Icon(
                                             imageVector = if (isSaved) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
@@ -386,11 +629,18 @@ private fun SubjectLibraryCard(
                                     }
                                 }
 
-                                Text(
-                                    text = "Subtopics: ${topic.subtopics.joinToString(" • ")}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                // Clickable subtopic chips opening the Study Material & Objectives modal sheet
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    topic.subtopics.forEach { sub ->
+                                        AssistChip(
+                                            onClick = { onOpenTopicSheet(topic) },
+                                            label = { Text(sub) }
+                                        )
+                                    }
+                                }
 
                                 topic.objectives.firstOrNull()?.let { obj ->
                                     Text(
@@ -432,6 +682,77 @@ private fun SubjectLibraryCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun JambCombinationCheckerCard(
+    selectedSubjects: List<String>,
+    onToggleSubject: (String) -> Unit
+) {
+    val jambSubjectNames = remember {
+        NigerianCurriculumRepository.subjectsForCategory(CurriculumCategory.JAMB).map { it.name }
+    }
+    val checkResult = remember(selectedSubjects) {
+        NigerianCurriculumRepository.validateJambCombination(selectedSubjects)
+    }
+
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "JAMB 4-Subject Combination Checker",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "Select 4 UTME subjects (Use of English is compulsory) to preview eligible degree programmes:",
+                style = MaterialTheme.typography.bodySmall
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                jambSubjectNames.forEach { name ->
+                    FilterChip(
+                        selected = selectedSubjects.contains(name),
+                        onClick = { onToggleSubject(name) },
+                        label = { Text(name) }
+                    )
+                }
+            }
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = checkResult.summaryMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (checkResult.isValidSelection) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                    )
+                    if (checkResult.matchingProgrammes.isNotEmpty()) {
+                        Text(
+                            text = "Eligible: ${checkResult.matchingProgrammes.joinToString(" • ") { it.programme }}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun JambBrochureCard(entry: JambBrochureEntry) {
     Card(
@@ -444,7 +765,7 @@ private fun JambBrochureCard(entry: JambBrochureEntry) {
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
-                text = entry.faculty,
+                text = "${entry.faculty} • ${entry.categoryGroup}",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary
             )
@@ -463,6 +784,20 @@ private fun JambBrochureCard(entry: JambBrochureEntry) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (entry.directEntryNotes.isNotBlank()) {
+                Text(
+                    text = "Direct Entry: ${entry.directEntryNotes}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (entry.notableInstitutions.isNotEmpty()) {
+                Text(
+                    text = "Institutions: ${entry.notableInstitutions.joinToString(" • ")}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
         }
     }
 }

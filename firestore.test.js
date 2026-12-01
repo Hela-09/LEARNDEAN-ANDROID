@@ -123,7 +123,7 @@ test("User profile create, partial update, shadow field rejection, and cross-use
     })
   );
 
-  // Bob cannot read or modify Alice's profile
+  // Bob cannot read, modify, or delete Alice's profile
   await assertFails(bobDb.collection("users").doc(ALICE_UID).get());
   await assertFails(
     bobDb.collection("users").doc(ALICE_UID).update({
@@ -131,6 +131,76 @@ test("User profile create, partial update, shadow field rejection, and cross-use
       updatedAt: new Date(Date.now() - 1000),
     })
   );
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).delete());
+});
+
+test("Registration onboarding fields, provider linking metadata, password rejection, and owner account deletion", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const ts = new Date(Date.now() - 5000);
+
+  // Reject storing passwords or client roles in Firestore
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      displayName: "Chidi Nwosu",
+      password: "NeverStorePasswords123!",
+      schoolLevel: "SSS 3",
+      targetExam: "JAMB",
+      dailyGoalMinutes: 40,
+      totalStudyMinutes: 0,
+      completedLessonsCount: 0,
+      completedPracticesCount: 0,
+      themeMode: "SYSTEM",
+      fontFamily: "ROBOTO",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      displayName: "Chidi Nwosu",
+      email: "chidi@example.com",
+      onboardingCompleted: false,
+      acceptedTermsAt: ts,
+      authProviders: ["password"],
+      schoolLevel: "SSS 3",
+      targetExam: "JAMB",
+      dailyGoalMinutes: 40,
+      totalStudyMinutes: 0,
+      completedLessonsCount: 0,
+      completedPracticesCount: 0,
+      themeMode: "SYSTEM",
+      fontFamily: "ROBOTO",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Complete onboarding and link Google + Phone metadata
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      onboardingCompleted: true,
+      phoneNumber: "+2348012345678",
+      authProviders: ["password", "google.com", "phone"],
+      schoolLevel: "JAMB Candidate",
+      targetExam: "JAMB",
+      dailyGoalMinutes: 60,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Cannot mutate acceptedTermsAt once recorded
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      acceptedTermsAt: new Date(Date.now() - 500),
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Owner can delete their own profile document during account deletion
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).delete());
 });
 
 test("Subcollections: bookmarks, classroom_sessions, practice_results, flashcards, notes, study_activities", async () => {
@@ -328,6 +398,19 @@ test("Subcollections: bookmarks, classroom_sessions, practice_results, flashcard
       })
   );
 
+  // Note rename update succeeds
+  await assertSucceeds(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("notes")
+      .doc("note_1")
+      .update({
+        fileName: "electrolysis_revision_notes.pdf",
+        updatedAt: new Date(Date.now() - 1000),
+      })
+  );
+
   // Study activity create
   await assertSucceeds(
     aliceDb
@@ -345,5 +428,182 @@ test("Subcollections: bookmarks, classroom_sessions, practice_results, flashcard
         createdAt: ts,
         updatedAt: ts,
       })
+  );
+});
+
+test("Notifications, Mistake Notebook, Saved Questions, Study Planner, and Exam Countdown rules", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const ts = new Date(Date.now() - 5000);
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      displayName: "Zainab Musa",
+      schoolLevel: "SSS 3",
+      targetExam: "JAMB",
+      examTargetLabel: "JAMB UTME 2027",
+      examTargetDateMillis: Date.now() + 86400000 * 60,
+      dailyGoalMinutes: 40,
+      totalStudyMinutes: 0,
+      completedLessonsCount: 0,
+      completedPracticesCount: 0,
+      themeMode: "SYSTEM",
+      fontFamily: "ROBOTO",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Notifications: create, mark read, cross-user denied
+  await assertSucceeds(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("notifications")
+      .doc("notif_1")
+      .set({
+        userId: ALICE_UID,
+        title: "Practice Completed",
+        body: "Scored 16/20 in Biology.",
+        category: "RESULT",
+        notificationRead: false,
+        actionRoute: "study",
+        createdAt: ts,
+        updatedAt: ts,
+      })
+  );
+
+  await assertSucceeds(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("notifications")
+      .doc("notif_1")
+      .update({
+        notificationRead: true,
+        updatedAt: new Date(Date.now() - 1000),
+      })
+  );
+
+  await assertFails(
+    bobDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("notifications")
+      .get()
+  );
+
+  // Mistake Notebook: create, mark reviewed, cross-user denied
+  await assertSucceeds(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("mistakes")
+      .doc("mis_1")
+      .set({
+        userId: ALICE_UID,
+        subject: "Physics",
+        topic: "Waves & Optics",
+        examType: "JAMB",
+        question: "What is the SI unit of frequency?",
+        options: ["Newton", "Hertz", "Joule", "Watt"],
+        selectedIndex: 2,
+        correctIndex: 1,
+        explanation: "Frequency is measured in Hertz (s^-1).",
+        reviewed: false,
+        createdAt: ts,
+        updatedAt: ts,
+      })
+  );
+
+  await assertSucceeds(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("mistakes")
+      .doc("mis_1")
+      .update({
+        reviewed: true,
+        updatedAt: new Date(Date.now() - 1000),
+      })
+  );
+
+  await assertFails(
+    bobDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("mistakes")
+      .doc("mis_1")
+      .delete()
+  );
+
+  // Saved Questions: create & delete
+  await assertSucceeds(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("saved_questions")
+      .doc("sq_1")
+      .set({
+        userId: ALICE_UID,
+        subject: "Economics",
+        topic: "Demand & Supply",
+        examType: "WAEC",
+        question: "When price elasticity of demand is zero, demand is:",
+        options: ["Unitary", "Perfectly inelastic", "Perfectly elastic", "Relatively elastic"],
+        correctIndex: 1,
+        explanation: "Zero elasticity means quantity demanded does not respond to price.",
+        createdAt: ts,
+        updatedAt: ts,
+      })
+  );
+
+  await assertFails(
+    bobDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("saved_questions")
+      .get()
+  );
+
+  // Study Planner: create & toggle completion
+  await assertSucceeds(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("study_plans")
+      .doc("plan_1")
+      .set({
+        userId: ALICE_UID,
+        title: "Revise Organic Chemistry IUPAC naming",
+        subject: "Chemistry",
+        examOrLevel: "JAMB UTME",
+        targetMinutes: 40,
+        completed: false,
+        scheduledLabel: "Today • 6:00 PM",
+        createdAt: ts,
+        updatedAt: ts,
+      })
+  );
+
+  await assertSucceeds(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("study_plans")
+      .doc("plan_1")
+      .update({
+        completed: true,
+        updatedAt: new Date(Date.now() - 1000),
+      })
+  );
+
+  await assertFails(
+    bobDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("study_plans")
+      .get()
   );
 });

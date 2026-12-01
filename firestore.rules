@@ -34,6 +34,12 @@ service cloud.firestore {
              data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
              (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
              (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 30)) &&
+             (!('onboardingCompleted' in data) || data.onboardingCompleted is bool) &&
+             (!('acceptedTermsAt' in data) || isValidTimestamp(data.acceptedTermsAt)) &&
+             (!('authProviders' in data) || (data.authProviders is list && data.authProviders.size() <= 6)) &&
+             (!('examTargetLabel' in data) || (data.examTargetLabel is string && data.examTargetLabel.size() <= 60)) &&
+             (!('examTargetDateMillis' in data) || (data.examTargetDateMillis is int && data.examTargetDateMillis >= 0)) &&
              data.schoolLevel is string && data.schoolLevel.size() >= 1 && data.schoolLevel.size() <= 60 &&
              data.targetExam is string && data.targetExam.size() >= 1 && data.targetExam.size() <= 60 &&
              data.dailyGoalMinutes is int && data.dailyGoalMinutes >= 10 && data.dailyGoalMinutes <= 240 &&
@@ -130,6 +136,57 @@ service cloud.firestore {
              isValidTimestamp(data.updatedAt);
     }
 
+    function isValidAppNotification(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 1000 &&
+             data.category in ['REMINDER', 'RESULT', 'RECOMMENDATION', 'SECURITY', 'ANNOUNCEMENT'] &&
+             data.notificationRead is bool &&
+             (!('actionRoute' in data) || (data.actionRoute is string && data.actionRoute.size() <= 80)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMistakeEntry(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 100 &&
+             data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 200 &&
+             data.examType is string && data.examType.size() >= 1 && data.examType.size() <= 60 &&
+             data.question is string && data.question.size() >= 1 && data.question.size() <= 2000 &&
+             data.options is list && data.options.size() >= 2 && data.options.size() <= 6 &&
+             data.selectedIndex is int && data.selectedIndex >= 0 && data.selectedIndex <= 5 &&
+             data.correctIndex is int && data.correctIndex >= 0 && data.correctIndex <= 5 &&
+             data.explanation is string && data.explanation.size() <= 4000 &&
+             data.reviewed is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSavedQuestion(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 100 &&
+             data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 200 &&
+             data.examType is string && data.examType.size() >= 1 && data.examType.size() <= 60 &&
+             data.question is string && data.question.size() >= 1 && data.question.size() <= 2000 &&
+             data.options is list && data.options.size() >= 2 && data.options.size() <= 6 &&
+             data.correctIndex is int && data.correctIndex >= 0 && data.correctIndex <= 5 &&
+             data.explanation is string && data.explanation.size() <= 4000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStudyPlanItem(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 100 &&
+             data.examOrLevel is string && data.examOrLevel.size() >= 1 && data.examOrLevel.size() <= 60 &&
+             data.targetMinutes is int && data.targetMinutes >= 5 && data.targetMinutes <= 240 &&
+             data.completed is bool &&
+             data.scheduledLabel is string && data.scheduledLabel.size() >= 1 && data.scheduledLabel.size() <= 80 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
       allow list: if isOwner(userId);
@@ -143,6 +200,8 @@ service cloud.firestore {
                        ]) &&
                        incoming().keys().hasOnly([
                          'userId', 'displayName', 'email', 'photoUrl',
+                         'phoneNumber', 'onboardingCompleted', 'acceptedTermsAt', 'authProviders',
+                         'examTargetLabel', 'examTargetDateMillis',
                          'schoolLevel', 'targetExam', 'dailyGoalMinutes',
                          'totalStudyMinutes', 'completedLessonsCount', 'completedPracticesCount',
                          'themeMode', 'fontFamily', 'createdAt', 'updatedAt'
@@ -152,11 +211,15 @@ service cloud.firestore {
                        isValidId(userId) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
+                       (!('acceptedTermsAt' in existing()) || incoming().acceptedTermsAt == existing().acceptedTermsAt) &&
                        isValidUserProfile(incoming()) &&
                        incoming().diff(existing()).affectedKeys().hasOnly([
-                         'displayName', 'email', 'photoUrl', 'schoolLevel', 'targetExam',
-                         'dailyGoalMinutes', 'totalStudyMinutes', 'completedLessonsCount',
-                         'completedPracticesCount', 'themeMode', 'fontFamily', 'updatedAt'
+                         'displayName', 'email', 'photoUrl', 'phoneNumber',
+                         'onboardingCompleted', 'acceptedTermsAt', 'authProviders',
+                         'examTargetLabel', 'examTargetDateMillis',
+                         'schoolLevel', 'targetExam', 'dailyGoalMinutes',
+                         'totalStudyMinutes', 'completedLessonsCount', 'completedPracticesCount',
+                         'themeMode', 'fontFamily', 'updatedAt'
                        ]);
       allow delete: if isOwner(userId) && isValidId(userId);
 
@@ -291,7 +354,7 @@ service cloud.firestore {
                          incoming().createdAt == existing().createdAt &&
                          isValidUploadedNote(incoming()) &&
                          incoming().diff(existing()).affectedKeys().hasOnly([
-                           'subject', 'examOrLevel', 'uploadStatus', 'extractedSummary', 'storagePath', 'updatedAt'
+                           'fileName', 'subject', 'examOrLevel', 'uploadStatus', 'extractedSummary', 'storagePath', 'updatedAt'
                          ]);
         allow delete: if isOwner(userId) && isValidId(noteId);
       }
@@ -319,6 +382,103 @@ service cloud.firestore {
                            'minutesSpent', 'updatedAt'
                          ]);
         allow delete: if isOwner(userId) && isValidId(activityId);
+      }
+
+      match /notifications/{notificationId} {
+        allow get: if isOwner(userId) && isValidId(notificationId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(notificationId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'body', 'category', 'notificationRead',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'body', 'category', 'notificationRead',
+                           'actionRoute', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidAppNotification(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(notificationId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidAppNotification(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'notificationRead', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(notificationId);
+      }
+
+      match /mistakes/{mistakeId} {
+        allow get: if isOwner(userId) && isValidId(mistakeId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(mistakeId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'subject', 'topic', 'examType', 'question',
+                           'options', 'selectedIndex', 'correctIndex', 'explanation',
+                           'reviewed', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'subject', 'topic', 'examType', 'question',
+                           'options', 'selectedIndex', 'correctIndex', 'explanation',
+                           'reviewed', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidMistakeEntry(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(mistakeId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidMistakeEntry(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'reviewed', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(mistakeId);
+      }
+
+      match /saved_questions/{questionId} {
+        allow get: if isOwner(userId) && isValidId(questionId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(questionId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'subject', 'topic', 'examType', 'question',
+                           'options', 'correctIndex', 'explanation', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'subject', 'topic', 'examType', 'question',
+                           'options', 'correctIndex', 'explanation', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidSavedQuestion(incoming());
+        allow delete: if isOwner(userId) && isValidId(questionId);
+      }
+
+      match /study_plans/{planId} {
+        allow get: if isOwner(userId) && isValidId(planId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(planId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'subject', 'examOrLevel',
+                           'targetMinutes', 'completed', 'scheduledLabel',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'subject', 'examOrLevel',
+                           'targetMinutes', 'completed', 'scheduledLabel',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidStudyPlanItem(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(planId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidStudyPlanItem(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'subject', 'examOrLevel', 'targetMinutes',
+                           'completed', 'scheduledLabel', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(planId);
       }
     }
   }

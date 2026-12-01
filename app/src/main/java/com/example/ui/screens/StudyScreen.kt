@@ -80,6 +80,9 @@ import com.example.data.curriculum.SyllabusTopic
 import com.example.data.model.Bookmark
 import com.example.data.model.ExamType
 import com.example.data.model.PracticeDifficulty
+import androidx.compose.material.icons.filled.BookmarkAdd
+import com.example.data.model.MistakeEntry
+import com.example.data.model.SavedQuestion
 import com.example.data.model.PracticeResult
 import com.example.data.model.StudyActivity
 import com.example.data.model.UserProfile
@@ -91,6 +94,9 @@ import kotlin.math.roundToInt
 enum class StudyTab(val label: String) {
     PRACTICE("AI Practice"),
     FLASHCARDS("Flashcards"),
+    ANALYTICS("Analytics"),
+    MISTAKES("Mistakes"),
+    SAVED_QUESTIONS("Saved Qs"),
     BOOKMARKS("Bookmarks"),
     HISTORY("History & Goals")
 }
@@ -104,9 +110,14 @@ fun StudyScreen(
     bookmarksState: UiState<List<Bookmark>>,
     practiceResultsState: UiState<List<PracticeResult>>,
     activitiesState: UiState<List<StudyActivity>>,
+    mistakesState: UiState<List<MistakeEntry>>,
+    savedQuestionsState: UiState<List<SavedQuestion>>,
     isOnline: Boolean,
     onToggleBookmark: (SyllabusSubject, SyllabusTopic) -> Unit,
-    onOpenTopicInClassroom: (SyllabusSubject, SyllabusTopic) -> Unit
+    onOpenTopicInClassroom: (SyllabusSubject, SyllabusTopic) -> Unit,
+    onMarkMistakeReviewed: (String, Boolean) -> Unit,
+    onDeleteMistake: (String) -> Unit,
+    onDeleteSavedQuestion: (String) -> Unit
 ) {
     var selectedTab by remember(initialTab) { mutableStateOf(initialTab) }
     val practiceState by viewModel.practiceState.collectAsStateWithLifecycle()
@@ -155,6 +166,26 @@ fun StudyScreen(
                         defaultExamOrLevel = practiceState.schoolLevel,
                         isOnline = isOnline,
                         viewModel = viewModel
+                    )
+                }
+                StudyTab.ANALYTICS -> {
+                    AnalyticsTabContent(
+                        practiceResultsState = practiceResultsState,
+                        mistakesState = mistakesState,
+                        profileState = profileState
+                    )
+                }
+                StudyTab.MISTAKES -> {
+                    MistakeNotebookTabContent(
+                        mistakesState = mistakesState,
+                        onMarkReviewed = onMarkMistakeReviewed,
+                        onDeleteMistake = onDeleteMistake
+                    )
+                }
+                StudyTab.SAVED_QUESTIONS -> {
+                    SavedQuestionsTabContent(
+                        savedQuestionsState = savedQuestionsState,
+                        onDeleteSavedQuestion = onDeleteSavedQuestion
                     )
                 }
                 StudyTab.BOOKMARKS -> {
@@ -553,17 +584,45 @@ private fun PracticeTabContent(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         item {
+                            var savedInSession by remember(qIndex) { mutableStateOf(false) }
                             Card(
                                 shape = MaterialTheme.shapes.large,
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(
-                                    text = currentQ.question,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier.padding(16.dp)
-                                )
+                                Column(modifier = Modifier.padding(16.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Question ${qIndex + 1}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        TextButton(
+                                            onClick = {
+                                                savedInSession = true
+                                                viewModel.saveQuestionBookmark(
+                                                    currentQ,
+                                                    practiceState.subject,
+                                                    practiceState.topic,
+                                                    practiceState.examType.displayName
+                                                )
+                                            }
+                                        ) {
+                                            Icon(Icons.Filled.BookmarkAdd, contentDescription = "Save question", modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(if (savedInSession) "Saved" else "Save Question")
+                                        }
+                                    }
+                                    Text(
+                                        text = currentQ.question,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
                             }
                         }
 
@@ -721,17 +780,37 @@ private fun PracticeTabContent(
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold
                                 )
-                                AssistChip(
-                                    onClick = {},
-                                    leadingIcon = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    var savedReview by remember(idx) { mutableStateOf(false) }
+                                    IconButton(
+                                        onClick = {
+                                            savedReview = true
+                                            viewModel.saveQuestionBookmark(
+                                                q,
+                                                practiceState.subject,
+                                                practiceState.topic,
+                                                practiceState.examType.displayName
+                                            )
+                                        }
+                                    ) {
                                         Icon(
-                                            imageVector = if (isCorrect) Icons.Filled.CheckCircle else Icons.Filled.ErrorOutline,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
+                                            imageVector = if (savedReview) Icons.Filled.Bookmark else Icons.Filled.BookmarkAdd,
+                                            contentDescription = "Save question",
+                                            tint = if (savedReview) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
-                                    },
-                                    label = { Text(statusLabel) }
-                                )
+                                    }
+                                    AssistChip(
+                                        onClick = {},
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = if (isCorrect) Icons.Filled.CheckCircle else Icons.Filled.ErrorOutline,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        },
+                                        label = { Text(statusLabel) }
+                                    )
+                                }
                             }
                             Text(q.question, style = MaterialTheme.typography.bodyMedium)
                             if (chosen != null && chosen != q.correctIndex) {

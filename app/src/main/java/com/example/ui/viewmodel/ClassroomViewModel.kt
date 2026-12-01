@@ -8,11 +8,16 @@ import com.example.data.curriculum.NigerianCurriculumRepository
 import com.example.data.local.CachedLessonEntity
 import com.example.data.local.LearnDeanDao
 import com.example.data.model.ActivityType
+import com.example.data.model.AppNotification
+import com.example.data.model.Bookmark
 import com.example.data.model.ClassroomSession
 import com.example.data.model.ClassroomStatus
+import com.example.data.model.NotificationCategory
+import com.example.data.model.ResourceType
 import com.example.data.model.StudyActivity
 import com.example.data.preferences.UserPreferencesRepository
 import com.example.data.repository.LearnDeanFirestoreRepository
+import kotlinx.coroutines.flow.firstOrNull
 import com.example.ui.classroom.ClassroomVoiceController
 import com.example.ui.classroom.TtsVoiceOption
 import kotlinx.coroutines.CancellationException
@@ -363,6 +368,43 @@ class ClassroomViewModel(
                     subject = current.subject,
                     examOrLevel = current.examOrLevel,
                     minutesSpent = mins.toLong()
+                )
+            )
+            val prefs = prefsRepo.preferencesFlow.firstOrNull()
+            if (prefs == null || (prefs.notificationsEnabled && prefs.notifyLessons)) {
+                firestoreRepo.addNotification(
+                    AppNotification(
+                        userId = currentUserId,
+                        title = "Lesson Completed: ${current.topic}",
+                        body = "Great work finishing ${current.subject} (${current.examOrLevel}) in $mins min. Test yourself with AI Practice next!",
+                        category = NotificationCategory.RECOMMENDATION.name,
+                        notificationRead = false,
+                        actionRoute = "study"
+                    )
+                )
+            }
+        }
+    }
+
+    fun bookmarkCurrentLesson() {
+        val current = _uiState.value
+        val topicId = "cls_${current.subject.lowercase().replace(" ", "_")}_${current.topic.hashCode().toUInt().toString(16)}"
+        viewModelScope.launch {
+            val res = firestoreRepo.toggleBookmark(
+                Bookmark(
+                    userId = currentUserId,
+                    title = "${current.topic} (Classroom)",
+                    subject = current.subject,
+                    examOrLevel = current.examOrLevel,
+                    topicId = topicId,
+                    subtopic = current.subtopic.takeIf { it.isNotBlank() },
+                    resourceType = ResourceType.MATERIAL.name
+                )
+            )
+            _uiState.value = _uiState.value.copy(
+                infoMessage = res.fold(
+                    onSuccess = { added -> if (added) "Lesson bookmarked to Saved Resources." else "Lesson removed from Bookmarks." },
+                    onFailure = { err -> err.localizedMessage ?: "Unable to bookmark lesson." }
                 )
             )
         }

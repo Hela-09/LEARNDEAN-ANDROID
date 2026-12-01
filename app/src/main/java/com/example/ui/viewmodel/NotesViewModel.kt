@@ -263,6 +263,30 @@ class NotesViewModel(
         }
     }
 
+    fun renameNote(note: CachedNoteEntity, newNameInput: String) {
+        val cleaned = newNameInput.trim()
+        if (cleaned.isEmpty()) {
+            _uiState.value = _uiState.value.copy(errorMessage = "Note title cannot be empty.")
+            return
+        }
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            dao.renameNote(currentUserId, note.id, cleaned, now)
+            val syncRes = firestoreRepo.renameNoteMetadata(note.id, cleaned)
+            _uiState.value = if (syncRes.isSuccess) {
+                _uiState.value.copy(statusMessage = "Renamed note to \"$cleaned\".", errorMessage = null)
+            } else {
+                _uiState.value.copy(statusMessage = "Renamed locally; cloud sync will retry when online.")
+            }
+        }
+    }
+
+    fun extractReadableNoteText(note: CachedNoteEntity): String {
+        val file = File(note.localFilePath)
+        val rawText = NotesFileHelper.extractTextIfPlainText(file, note.fileExtension).orEmpty()
+        return rawText.ifBlank { note.extractedSummary }
+    }
+
     fun deleteNote(noteId: String, localPath: String) {
         viewModelScope.launch {
             runCatching { File(localPath).delete() }

@@ -8,10 +8,14 @@ import com.example.data.local.CachedFlashcardEntity
 import com.example.data.local.CachedPracticeSessionEntity
 import com.example.data.local.LearnDeanDao
 import com.example.data.model.ActivityType
+import com.example.data.model.AppNotification
 import com.example.data.model.ExamType
 import com.example.data.model.Flashcard
+import com.example.data.model.MistakeEntry
+import com.example.data.model.NotificationCategory
 import com.example.data.model.PracticeDifficulty
 import com.example.data.model.PracticeResult
+import com.example.data.model.SavedQuestion
 import com.example.data.model.StudyActivity
 import com.example.data.repository.LearnDeanFirestoreRepository
 import kotlinx.coroutines.CancellationException
@@ -237,6 +241,26 @@ class StudyPracticeViewModel(
                     summaryText = summary
                 )
             )
+            val mistakes = current.questions.mapIndexedNotNull { idx, q ->
+                val chosen = current.selectedAnswers[idx]
+                if (chosen != null && chosen != q.correctIndex) {
+                    MistakeEntry(
+                        userId = currentUserId,
+                        subject = current.subject,
+                        topic = current.topic,
+                        examType = current.examType.displayName,
+                        question = q.question,
+                        options = q.options,
+                        selectedIndex = chosen.toLong(),
+                        correctIndex = q.correctIndex.toLong(),
+                        explanation = q.explanation,
+                        reviewed = false
+                    )
+                } else null
+            }
+            if (mistakes.isNotEmpty()) {
+                firestoreRepo.saveMistakes(mistakes)
+            }
             val mins = (elapsedSeconds / 60).coerceAtLeast(1)
             firestoreRepo.incrementStudyMetrics(addMinutes = mins.toLong(), addPractices = 1L)
             firestoreRepo.logStudyActivity(
@@ -247,6 +271,89 @@ class StudyPracticeViewModel(
                     subject = current.subject,
                     examOrLevel = current.examType.displayName,
                     minutesSpent = mins.toLong()
+                )
+            )
+            firestoreRepo.addNotification(
+                AppNotification(
+                    userId = currentUserId,
+                    title = "Practice Score: $pct% in ${current.subject}",
+                    body = "You answered $correctCount of ${current.questions.size} correctly on ${current.topic}." +
+                        if (mistakes.isNotEmpty()) " ${mistakes.size} missed question(s) added to your Mistake Notebook." else "",
+                    category = NotificationCategory.RESULT.name,
+                    notificationRead = false,
+                    actionRoute = "study"
+                )
+            )
+        }
+    }
+
+    fun generatePracticeFromNote(
+        fileName: String,
+        subject: String,
+        examOrLevel: String,
+        noteSourceText: String,
+        questionCount: Int = 8
+    ) {
+        examTimerJob?.cancel()
+        val inferredExam = when {
+            examOrLevel.contains("JAMB", ignoreCase = true) -> ExamType.JAMB
+            examOrLevel.contains("WAEC", ignoreCase = true) -> ExamType.WAEC
+            examOrLevel.contains("NECO", ignoreCase = true) -> ExamType.NECO
+            else -> ExamType.SCHOOL
+        }
+        _practiceState.value = _practiceState.value.copy(
+            phase = PracticePhase.GENERATING,
+            examType = inferredExam,
+            schoolLevel = examOrLevel,
+            subject = subject,
+            topic = "Note: $fileName",
+            requestedCount = questionCount.coerceIn(3, 20),
+            errorMessage = null
+        )
+        viewModelScope.launch {
+            val result = aiRepository.generatePracticeQuestionsFromNote(
+                fileName = fileName,
+                subject = subject,
+                examOrLevel = examOrLevel,
+                noteSourceText = noteSourceText,
+                questionCount = questionCount
+            )
+            result.onSuccess { questions ->
+                val sessionId = "prac_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(6)}"
+                val examSeconds = (questions.size * 90).coerceIn(600, 3600)
+                _practiceState.value = _practiceState.value.copy(
+                    sessionId = sessionId,
+                    phase = PracticePhase.IN_PROGRESS,
+                    questions = questions,
+                    selectedAnswers = emptyMap(),
+                    currentQuestionIndex = 0,
+                    remainingSeconds = examSeconds,
+                    totalAllowedSeconds = examSeconds,
+                    errorMessage = null
+                )
+                cacheInterruptedSession()
+                startExamTimer()
+            }.onFailure { err ->
+                _practiceState.value = _practiceState.value.copy(
+                    phase = PracticePhase.CONFIG,
+                    errorMessage = err.localizedMessage ?: "Failed to generate practice questions from note."
+                )
+            }
+        }
+    }
+
+    fun saveQuestionBookmark(question: PracticeQuestion, subject: String, topic: String, examType: String) {
+        viewModelScope.launch {
+            firestoreRepo.saveQuestionBookmark(
+                SavedQuestion(
+                    userId = currentUserId,
+                    subject = subject,
+                    topic = topic,
+                    examType = examType,
+                    question = question.question,
+                    options = question.options,
+                    correctIndex = question.correctIndex.toLong(),
+                    explanation = question.explanation
                 )
             )
         }
@@ -350,6 +457,74 @@ class StudyPracticeViewModel(
                     _flashcardState.value = _flashcardState.value.copy(
                         isGenerating = false,
                         errorMessage = err.localizedMessage ?: "Could not generate flashcards."
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            }
+        }
+    }
+
+    fun generateFlashcardsFromNote(
+        fileName: String,
+        examOrLevel: String,
+        subject: String,
+        noteSourceText: String
+    ) {
+        _flashcardState.value = _flashcardState.value.copy(
+            isGenerating = true,
+            errorMessage = null,
+            statusMessage = null
+        )
+        viewModelScope.launch {
+            try {
+                val generated = aiRepository.generateFlashcardsFromNote(
+                    fileName = fileName,
+                    subject = subject,
+                    examOrLevel = examOrLevel,
+                    noteSourceText = noteSourceText,
+                    count = 6
+                )
+                generated.onSuccess { items ->
+                    val models = items.map {
+                        Flashcard(
+                            userId = currentUserId,
+                            subject = subject,
+                            topic = "Note: $fileName",
+                            examOrLevel = examOrLevel,
+                            question = it.question,
+                            answer = it.answer
+                        )
+                    }
+                    val savedRes = firestoreRepo.saveFlashcards(models)
+                    val finalCards = savedRes.getOrElse { models }
+                    dao.upsertFlashcards(
+                        finalCards.mapIndexed { idx, fc ->
+                            CachedFlashcardEntity(
+                                id = fc.id.ifBlank { "local_${System.currentTimeMillis()}_$idx" },
+                                userId = currentUserId,
+                                subject = fc.subject,
+                                topic = fc.topic,
+                                examOrLevel = fc.examOrLevel,
+                                question = fc.question,
+                                answer = fc.answer,
+                                masteryLevel = fc.masteryLevel.toInt(),
+                                reviewCount = fc.reviewCount.toInt(),
+                                updatedAtMillis = System.currentTimeMillis()
+                            )
+                        }
+                    )
+                    _flashcardState.value = _flashcardState.value.copy(
+                        cards = finalCards + _flashcardState.value.cards,
+                        currentIndex = 0,
+                        isFlipped = false,
+                        isGenerating = false,
+                        statusMessage = "Generated ${finalCards.size} flashcards from \"$fileName\"."
+                    )
+                }.onFailure { err ->
+                    _flashcardState.value = _flashcardState.value.copy(
+                        isGenerating = false,
+                        errorMessage = err.localizedMessage ?: "Could not generate flashcards from note."
                     )
                 }
             } catch (e: CancellationException) {

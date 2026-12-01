@@ -5,11 +5,15 @@ import android.util.Log
 import com.example.R
 import com.example.core.OperationType
 import com.example.core.handleFirestoreError
+import com.example.data.model.AppNotification
 import com.example.data.model.Bookmark
 import com.example.data.model.ClassroomSession
 import com.example.data.model.Flashcard
+import com.example.data.model.MistakeEntry
 import com.example.data.model.PracticeResult
+import com.example.data.model.SavedQuestion
 import com.example.data.model.StudyActivity
+import com.example.data.model.StudyPlanItem
 import com.example.data.model.UploadedNote
 import com.example.data.model.UserProfile
 import com.google.firebase.Firebase
@@ -87,7 +91,10 @@ class LearnDeanFirestoreRepository(
     suspend fun ensureUserProfile(
         displayName: String,
         email: String?,
-        photoUrl: String?
+        photoUrl: String?,
+        phoneNumber: String? = null,
+        authProviders: List<String> = emptyList(),
+        acceptedTerms: Boolean = false
     ): Result<UserProfile> {
         var docPath = "users/unauthenticated"
         return try {
@@ -101,6 +108,24 @@ class LearnDeanFirestoreRepository(
                     DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
                 )
                 if (existing != null) {
+                    val syncUpdates = mutableMapOf<String, Any>()
+                    val cleanProviders = authProviders.distinct().take(6)
+                    if (cleanProviders.isNotEmpty() && cleanProviders != existing.authProviders) {
+                        syncUpdates["authProviders"] = cleanProviders
+                    }
+                    email?.takeIf { it.isNotBlank() && it != existing.email }?.let {
+                        syncUpdates["email"] = it.take(160)
+                    }
+                    phoneNumber?.takeIf { it.isNotBlank() && it != existing.phoneNumber }?.let {
+                        syncUpdates["phoneNumber"] = it.take(30)
+                    }
+                    photoUrl?.takeIf { it.isNotBlank() && it != existing.photoUrl }?.let {
+                        syncUpdates["photoUrl"] = it.take(500)
+                    }
+                    if (syncUpdates.isNotEmpty()) {
+                        syncUpdates["updatedAt"] = FieldValue.serverTimestamp()
+                        runCatching { docRef.update(syncUpdates).await() }
+                    }
                     return Result.success(existing)
                 }
             }
@@ -108,14 +133,110 @@ class LearnDeanFirestoreRepository(
                 userId = uid,
                 displayName = displayName.take(80).ifBlank { "LearnDean Learner" },
                 email = email?.take(160),
-                photoUrl = photoUrl?.take(500)
+                photoUrl = photoUrl?.take(500),
+                phoneNumber = phoneNumber?.take(30),
+                onboardingCompleted = false,
+                authProviders = authProviders.distinct().take(6)
             )
-            docRef.set(newProfile.toCreateMap()).await()
+            docRef.set(newProfile.toCreateMap(recordAcceptedTerms = acceptedTerms)).await()
             Result.success(newProfile.copy(id = uid))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun completeStudentOnboarding(
+        schoolLevel: String,
+        targetExam: String,
+        dailyGoalMinutes: Long
+    ): Result<Unit> {
+        var docPath = "users/unauthenticated"
+        return try {
+            val uid = requireUserId()
+            val docRef = db.collection("users").document(uid)
+            docPath = docRef.path
+            val updates = mapOf(
+                "schoolLevel" to schoolLevel.take(60),
+                "targetExam" to targetExam.take(60),
+                "dailyGoalMinutes" to dailyGoalMinutes.coerceIn(10L, 240L),
+                "onboardingCompleted" to true,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            docRef.update(updates).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun syncAuthMetadata(
+        email: String?,
+        phoneNumber: String?,
+        authProviders: List<String>
+    ): Result<Unit> {
+        var docPath = "users/unauthenticated"
+        return try {
+            val uid = requireUserId()
+            val docRef = db.collection("users").document(uid)
+            docPath = docRef.path
+            val updates = mutableMapOf<String, Any>(
+                "authProviders" to authProviders.distinct().take(6),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            email?.takeIf { it.isNotBlank() }?.let { updates["email"] = it.take(160) }
+            phoneNumber?.takeIf { it.isNotBlank() }?.let { updates["phoneNumber"] = it.take(30) }
+            docRef.update(updates).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteAllUserData(userId: String): Result<Unit> {
+        var docPath = "users/$userId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId) { "User mismatch during account deletion." }
+            val userDocRef = db.collection("users").document(uid)
+            val subcollections = listOf(
+                "bookmarks",
+                "classroom_sessions",
+                "practice_results",
+                "flashcards",
+                "notes",
+                "study_activities",
+                "notifications",
+                "mistakes",
+                "saved_questions",
+                "study_plans"
+            )
+            for (sub in subcollections) {
+                docPath = "users/$uid/$sub"
+                val colRef = userDocRef.collection(sub)
+                while (true) {
+                    val snap = colRef.limit(350).get().await()
+                    if (snap.isEmpty) break
+                    val batch = db.batch()
+                    snap.documents.forEach { batch.delete(it.reference) }
+                    batch.commit().await()
+                }
+            }
+            docPath = userDocRef.path
+            userDocRef.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
             Result.failure(e)
         }
     }
@@ -141,6 +262,28 @@ class LearnDeanFirestoreRepository(
             fontFamily?.let { updates["fontFamily"] = it }
             displayName?.takeIf { it.isNotBlank() }?.let { updates["displayName"] = it.take(80) }
             docRef.update(updates).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateExamTarget(label: String, targetDateMillis: Long): Result<Unit> {
+        var docPath = "users/unauthenticated"
+        return try {
+            val uid = requireUserId()
+            val docRef = db.collection("users").document(uid)
+            docPath = docRef.path
+            docRef.update(
+                mapOf(
+                    "examTargetLabel" to label.trim().take(60),
+                    "examTargetDateMillis" to targetDateMillis.coerceAtLeast(0L),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -430,6 +573,33 @@ class LearnDeanFirestoreRepository(
         }
     }
 
+    suspend fun renameNoteMetadata(noteId: String, newFileName: String): Result<Unit> {
+        var docPath = "users/unauthenticated/notes/$noteId"
+        return try {
+            val uid = requireUserId()
+            val safeId = isValidDocId(noteId)
+            val ref = db.collection("users").document(uid).collection("notes").document(safeId)
+            docPath = ref.path
+            val cleaned = newFileName.trim().take(255)
+            require(cleaned.isNotEmpty()) { "Note name cannot be empty." }
+            val existing = ref.get().await()
+            if (existing.exists()) {
+                ref.update(
+                    mapOf(
+                        "fileName" to cleaned,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
     suspend fun deleteNoteMetadata(noteId: String): Result<Unit> {
         var docPath = "users/unauthenticated/notes/$noteId"
         return try {
@@ -479,6 +649,318 @@ class LearnDeanFirestoreRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    // ==================== NOTIFICATIONS ====================
+    fun observeNotifications(userId: String): Flow<List<AppNotification>> = flow {
+        val uid = requireUserId()
+        val path = "users/$uid/notifications"
+        emitAll(
+            db.collection("users").document(uid).collection("notifications")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(50)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(AppNotification::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }
+                .logAndRethrowFirestoreErrors(uid, OperationType.LIST, path)
+        )
+    }
+
+    suspend fun addNotification(notification: AppNotification): Result<Unit> {
+        var docPath = "users/unauthenticated/notifications"
+        return try {
+            val uid = requireUserId()
+            val docId = isValidDocId("notif_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(6)}")
+            val ref = db.collection("users").document(uid).collection("notifications").document(docId)
+            docPath = ref.path
+            ref.set(notification.copy(userId = uid).toCreateMap()).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun markNotificationRead(notificationId: String, read: Boolean = true): Result<Unit> {
+        var docPath = "users/unauthenticated/notifications/$notificationId"
+        return try {
+            val uid = requireUserId()
+            val ref = db.collection("users").document(uid).collection("notifications").document(isValidDocId(notificationId))
+            docPath = ref.path
+            ref.update(
+                mapOf(
+                    "notificationRead" to read,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun markAllNotificationsRead(ids: List<String>): Result<Unit> {
+        var docPath = "users/unauthenticated/notifications"
+        return try {
+            val uid = requireUserId()
+            if (ids.isEmpty()) return Result.success(Unit)
+            val col = db.collection("users").document(uid).collection("notifications")
+            val batch = db.batch()
+            ids.distinct().take(400).forEach { id ->
+                val ref = col.document(isValidDocId(id))
+                docPath = ref.path
+                batch.update(
+                    ref,
+                    mapOf(
+                        "notificationRead" to true,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteNotification(notificationId: String): Result<Unit> {
+        var docPath = "users/unauthenticated/notifications/$notificationId"
+        return try {
+            val uid = requireUserId()
+            val ref = db.collection("users").document(uid).collection("notifications").document(isValidDocId(notificationId))
+            docPath = ref.path
+            ref.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    // ==================== MISTAKE NOTEBOOK ====================
+    fun observeMistakes(userId: String): Flow<List<MistakeEntry>> = flow {
+        val uid = requireUserId()
+        val path = "users/$uid/mistakes"
+        emitAll(
+            db.collection("users").document(uid).collection("mistakes")
+                .orderBy("updatedAt", Query.Direction.DESCENDING)
+                .limit(100)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(MistakeEntry::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }
+                .logAndRethrowFirestoreErrors(uid, OperationType.LIST, path)
+        )
+    }
+
+    suspend fun saveMistakes(entries: List<MistakeEntry>): Result<Unit> {
+        var docPath = "users/unauthenticated/mistakes"
+        return try {
+            val uid = requireUserId()
+            if (entries.isEmpty()) return Result.success(Unit)
+            val batch = db.batch()
+            entries.take(60).forEach { entry ->
+                val docId = isValidDocId("mis_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(8)}")
+                val ref = db.collection("users").document(uid).collection("mistakes").document(docId)
+                docPath = ref.path
+                batch.set(ref, entry.copy(userId = uid).toCreateMap())
+            }
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun markMistakeReviewed(mistakeId: String, reviewed: Boolean = true): Result<Unit> {
+        var docPath = "users/unauthenticated/mistakes/$mistakeId"
+        return try {
+            val uid = requireUserId()
+            val ref = db.collection("users").document(uid).collection("mistakes").document(isValidDocId(mistakeId))
+            docPath = ref.path
+            ref.update(
+                mapOf(
+                    "reviewed" to reviewed,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteMistake(mistakeId: String): Result<Unit> {
+        var docPath = "users/unauthenticated/mistakes/$mistakeId"
+        return try {
+            val uid = requireUserId()
+            val ref = db.collection("users").document(uid).collection("mistakes").document(isValidDocId(mistakeId))
+            docPath = ref.path
+            ref.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    // ==================== SAVED QUESTIONS ====================
+    fun observeSavedQuestions(userId: String): Flow<List<SavedQuestion>> = flow {
+        val uid = requireUserId()
+        val path = "users/$uid/saved_questions"
+        emitAll(
+            db.collection("users").document(uid).collection("saved_questions")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(100)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(SavedQuestion::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }
+                .logAndRethrowFirestoreErrors(uid, OperationType.LIST, path)
+        )
+    }
+
+    suspend fun saveQuestionBookmark(item: SavedQuestion): Result<String> {
+        var docPath = "users/unauthenticated/saved_questions"
+        return try {
+            val uid = requireUserId()
+            val hashSuffix = item.question.hashCode().toUInt().toString(16)
+            val docId = isValidDocId("sq_$hashSuffix")
+            val ref = db.collection("users").document(uid).collection("saved_questions").document(docId)
+            docPath = ref.path
+            val existing = ref.get().await()
+            if (!existing.exists()) {
+                ref.set(item.copy(userId = uid).toCreateMap()).await()
+            }
+            Result.success(docId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteSavedQuestion(questionId: String): Result<Unit> {
+        var docPath = "users/unauthenticated/saved_questions/$questionId"
+        return try {
+            val uid = requireUserId()
+            val ref = db.collection("users").document(uid).collection("saved_questions").document(isValidDocId(questionId))
+            docPath = ref.path
+            ref.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    // ==================== STUDY PLANNER ====================
+    fun observeStudyPlans(userId: String): Flow<List<StudyPlanItem>> = flow {
+        val uid = requireUserId()
+        val path = "users/$uid/study_plans"
+        emitAll(
+            db.collection("users").document(uid).collection("study_plans")
+                .orderBy("updatedAt", Query.Direction.DESCENDING)
+                .limit(60)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(StudyPlanItem::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }
+                .logAndRethrowFirestoreErrors(uid, OperationType.LIST, path)
+        )
+    }
+
+    suspend fun upsertStudyPlanItem(item: StudyPlanItem): Result<String> {
+        var docPath = "users/unauthenticated/study_plans"
+        return try {
+            val uid = requireUserId()
+            val docId = item.id.takeIf { it.isNotBlank() }?.let { isValidDocId(it) }
+                ?: isValidDocId("plan_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(6)}")
+            val ref = db.collection("users").document(uid).collection("study_plans").document(docId)
+            docPath = ref.path
+            val existing = ref.get().await()
+            if (!existing.exists()) {
+                ref.set(item.copy(userId = uid).toCreateMap()).await()
+            } else {
+                ref.update(
+                    mapOf(
+                        "title" to item.title.take(200),
+                        "subject" to item.subject.take(100),
+                        "examOrLevel" to item.examOrLevel.take(60),
+                        "targetMinutes" to item.targetMinutes.coerceIn(5L, 240L),
+                        "completed" to item.completed,
+                        "scheduledLabel" to item.scheduledLabel.take(80),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(docId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleStudyPlanCompleted(planId: String, completed: Boolean): Result<Unit> {
+        var docPath = "users/unauthenticated/study_plans/$planId"
+        return try {
+            val uid = requireUserId()
+            val ref = db.collection("users").document(uid).collection("study_plans").document(isValidDocId(planId))
+            docPath = ref.path
+            ref.update(
+                mapOf(
+                    "completed" to completed,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteStudyPlanItem(planId: String): Result<Unit> {
+        var docPath = "users/unauthenticated/study_plans/$planId"
+        return try {
+            val uid = requireUserId()
+            val ref = db.collection("users").document(uid).collection("study_plans").document(isValidDocId(planId))
+            docPath = ref.path
+            ref.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
             Result.failure(e)
         }
     }

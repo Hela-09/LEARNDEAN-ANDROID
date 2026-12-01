@@ -15,6 +15,12 @@ data class UserProfile(
     val displayName: String = "Learner",
     val email: String? = null,
     val photoUrl: String? = null,
+    val phoneNumber: String? = null,
+    val onboardingCompleted: Boolean = true,
+    @ServerTimestamp val acceptedTermsAt: Timestamp? = null,
+    val authProviders: List<String> = emptyList(),
+    val examTargetLabel: String? = null,
+    val examTargetDateMillis: Long? = null,
     val schoolLevel: String = "SSS 3",
     val targetExam: String = "JAMB",
     val dailyGoalMinutes: Long = 40L,
@@ -26,12 +32,18 @@ data class UserProfile(
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
-    fun toCreateMap(): Map<String, Any> {
+    fun toCreateMap(recordAcceptedTerms: Boolean = false): Map<String, Any> {
         val map = mutableMapOf<String, Any?>(
             "userId" to userId,
             "displayName" to displayName.take(80).ifBlank { "Learner" },
             "email" to email?.take(160)?.takeIf { it.isNotBlank() },
             "photoUrl" to photoUrl?.take(500)?.takeIf { it.isNotBlank() },
+            "phoneNumber" to phoneNumber?.take(30)?.takeIf { it.isNotBlank() },
+            "onboardingCompleted" to onboardingCompleted,
+            "acceptedTermsAt" to if (recordAcceptedTerms) FieldValue.serverTimestamp() else null,
+            "authProviders" to authProviders.take(6),
+            "examTargetLabel" to examTargetLabel?.take(60)?.takeIf { it.isNotBlank() },
+            "examTargetDateMillis" to examTargetDateMillis?.takeIf { it >= 0L },
             "schoolLevel" to schoolLevel.take(60).ifBlank { "SSS 3" },
             "targetExam" to targetExam.take(60).ifBlank { "JAMB" },
             "dailyGoalMinutes" to dailyGoalMinutes.coerceIn(10L, 240L),
@@ -318,6 +330,145 @@ data class StudyActivity(
             "subject" to subject.take(100),
             "examOrLevel" to examOrLevel.take(60),
             "minutesSpent" to minutesSpent.coerceIn(0L, 600L),
+            "createdAt" to FieldValue.serverTimestamp(),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+    }
+}
+
+enum class NotificationCategory(val label: String) {
+    REMINDER("Reminder"),
+    RESULT("Practice Result"),
+    RECOMMENDATION("Recommendation"),
+    SECURITY("Security"),
+    ANNOUNCEMENT("Announcement");
+
+    companion object {
+        fun fromRaw(raw: String?): NotificationCategory =
+            entries.firstOrNull { it.name == raw } ?: REMINDER
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class AppNotification(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val title: String = "",
+    val body: String = "",
+    val category: String = NotificationCategory.REMINDER.name,
+    val notificationRead: Boolean = false,
+    val actionRoute: String? = null,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun toCreateMap(): Map<String, Any> {
+        val map = mutableMapOf<String, Any?>(
+            "userId" to userId,
+            "title" to title.take(160).ifBlank { "Notification" },
+            "body" to body.take(1000).ifBlank { "LearnDean update" },
+            "category" to NotificationCategory.fromRaw(category).name,
+            "notificationRead" to notificationRead,
+            "actionRoute" to actionRoute?.take(80)?.takeIf { it.isNotBlank() },
+            "createdAt" to FieldValue.serverTimestamp(),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        @Suppress("UNCHECKED_CAST")
+        return map.filterValues { it != null } as Map<String, Any>
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class MistakeEntry(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val subject: String = "",
+    val topic: String = "",
+    val examType: String = "",
+    val question: String = "",
+    val options: List<String> = emptyList(),
+    val selectedIndex: Long = 0L,
+    val correctIndex: Long = 0L,
+    val explanation: String = "",
+    val reviewed: Boolean = false,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun toCreateMap(): Map<String, Any> {
+        val cleanOpts = options.take(6).ifEmpty { listOf("Option A", "Option B") }
+        return mapOf(
+            "userId" to userId,
+            "subject" to subject.take(100).ifBlank { "General" },
+            "topic" to topic.take(200).ifBlank { "Practice" },
+            "examType" to examType.take(60).ifBlank { "SCHOOL" },
+            "question" to question.take(2000),
+            "options" to cleanOpts,
+            "selectedIndex" to selectedIndex.coerceIn(0L, cleanOpts.lastIndex.toLong()),
+            "correctIndex" to correctIndex.coerceIn(0L, cleanOpts.lastIndex.toLong()),
+            "explanation" to explanation.take(4000),
+            "reviewed" to reviewed,
+            "createdAt" to FieldValue.serverTimestamp(),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class SavedQuestion(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val subject: String = "",
+    val topic: String = "",
+    val examType: String = "",
+    val question: String = "",
+    val options: List<String> = emptyList(),
+    val correctIndex: Long = 0L,
+    val explanation: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun toCreateMap(): Map<String, Any> {
+        val cleanOpts = options.take(6).ifEmpty { listOf("Option A", "Option B") }
+        return mapOf(
+            "userId" to userId,
+            "subject" to subject.take(100).ifBlank { "General" },
+            "topic" to topic.take(200).ifBlank { "Practice" },
+            "examType" to examType.take(60).ifBlank { "SCHOOL" },
+            "question" to question.take(2000),
+            "options" to cleanOpts,
+            "correctIndex" to correctIndex.coerceIn(0L, cleanOpts.lastIndex.toLong()),
+            "explanation" to explanation.take(4000),
+            "createdAt" to FieldValue.serverTimestamp(),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class StudyPlanItem(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val title: String = "",
+    val subject: String = "",
+    val examOrLevel: String = "",
+    val targetMinutes: Long = 40L,
+    val completed: Boolean = false,
+    val scheduledLabel: String = "Today",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun toCreateMap(): Map<String, Any> {
+        return mapOf(
+            "userId" to userId,
+            "title" to title.take(200).ifBlank { "Study Session" },
+            "subject" to subject.take(100).ifBlank { "Mathematics" },
+            "examOrLevel" to examOrLevel.take(60).ifBlank { "JAMB UTME" },
+            "targetMinutes" to targetMinutes.coerceIn(5L, 240L),
+            "completed" to completed,
+            "scheduledLabel" to scheduledLabel.take(80).ifBlank { "Today" },
             "createdAt" to FieldValue.serverTimestamp(),
             "updatedAt" to FieldValue.serverTimestamp()
         )
